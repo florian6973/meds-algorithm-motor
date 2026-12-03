@@ -11,19 +11,32 @@ Adapted from florian6973/meds-model-motor-ft@9c25013 and meds-model-motor-lp@d8c
    probe: the encoder did not move and the published readout carries no encoder tensors.
 """
 
+import dataclasses
 import json
 from pathlib import Path
 
 import polars as pl
 from sklearn.metrics import roc_auc_score
 
-from .e2e import run_e2e
+from .e2e import FIXTURE_CONFIG, run_e2e
 from .motor_signal import SIGNAL_CODE
 
 POSITIVE_AUROC_FLOOR = 0.75
 CONTROL_AUROC_CEILING = 0.65
 REQUIRED_MARGIN = 0.15
 FIXTURE = {"n_train": 400, "n_tuning": 80, "n_held_out": 200}
+#: The finetune's own optimisation budget, as in meds-model-motor-ft@9c25013's test. Fixture subjects
+#: are ~21 positions each, so the shared 1,024-token batch holds dozens of them and six epochs are a
+#: handful of optimizer steps: no randomly initialised head trains in that, and the measured AUROC was
+#: chance (0.548). A 256-token batch over 40 epochs (patience 10) gives the optimiser ~hundreds of steps.
+#: The probe needs no change: LogisticRegressionCV is convex and sees every example at once.
+CONFIGS = {
+    "finetune": dataclasses.replace(
+        FIXTURE_CONFIG,
+        finetune=dataclasses.replace(FIXTURE_CONFIG.finetune, tokens_per_batch=256, num_epochs=40, patience=10),
+    ),
+    "probe": FIXTURE_CONFIG,
+}
 
 
 def _auroc(result) -> float:
@@ -45,7 +58,7 @@ def _codes(directory, name: str) -> set[str]:
 
 
 def test_primary_behavior(profile, tmp_path):
-    positive = run_e2e(tmp_path / "positive", profile=profile, fixture_kwargs=FIXTURE)
+    positive = run_e2e(tmp_path / "positive", profile=profile, config=CONFIGS[profile], fixture_kwargs=FIXTURE)
     data = positive.artifacts["preprocess_data"]
     assert SIGNAL_CODE in _codes(data, "vocabulary_codes.txt"), "the signal code never reaches the model's vocabulary"
     assert SIGNAL_CODE in _codes(data, "motor_tasks.txt"), "pretraining never receives the signal code as a target"
@@ -65,7 +78,9 @@ def test_primary_behavior(profile, tmp_path):
         assert trained["selection"]["held_out_read"] is False
 
     positive_auroc = _auroc(positive)
-    control = run_e2e(tmp_path / "control", profile=profile, fixture_kwargs={**FIXTURE, "shuffle_labels": True})
+    control = run_e2e(
+        tmp_path / "control", profile=profile, config=CONFIGS[profile], fixture_kwargs={**FIXTURE, "shuffle_labels": True}
+    )
     control_auroc = _auroc(control)
     assert positive_auroc >= POSITIVE_AUROC_FLOOR, f"{profile} scored {positive_auroc:.3f} where {SIGNAL_CODE} determines the label"
     assert control_auroc <= CONTROL_AUROC_CEILING, f"shuffled-label control scored {control_auroc:.3f}"
