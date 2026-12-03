@@ -7,6 +7,8 @@
 ## Each MEDS-DEV run directory {output_dir} holds this run's artifacts as sibling subdirectories (data/,
 ## pretrained/, algorithm/, embeddings/ or trajectories/, predictions/): MEDS-DEV keeps its own cmd.sh and .done marker in
 ## {output_dir}, and artifacts are published by publishing their own destination directory.
+## Every command passes config_file="$(motor preset demo_{demo})": demo=false selects the sources'
+## defaults (src/motor/presets/demo_False.yaml), demo=true a smoke-sized model (demo_True.yaml).
 metadata:
   description: "MOTOR (time-to-event foundation model) pretrained with ORA's MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA's linear probe on frozen representations (probe)."
   contacts:
@@ -16,13 +18,13 @@ metadata:
 commands:
   unsupervised:
     train: |-
-      motor preprocess_data --profile probe external_meds_dir={dataset_dir} output_data_dir={output_dir}/data do_overwrite=true
-      motor pretrain --profile probe input_data_dir={output_dir}/data output_pretrained_algorithm_dir={output_dir}/pretrained
+      motor preprocess_data --profile probe config_file="$(motor preset demo_{demo})" external_meds_dir={dataset_dir} output_data_dir={output_dir}/data do_overwrite=true
+      motor pretrain --profile probe config_file="$(motor preset demo_{demo})" input_data_dir={output_dir}/data output_pretrained_algorithm_dir={output_dir}/pretrained
   supervised:
     train: |-
-      motor infer_embeddings --profile probe input_data_dir={model_initialization_dir}/data input_pretrained_algorithm_dir={model_initialization_dir}/pretrained external_index_dir={labels_dir} splits=[train,tuning,held_out] output_embeddings_dir={output_dir}/embeddings do_overwrite=true
-      motor train_probe --profile probe external_labels_dir={labels_dir} input_embeddings_dir={output_dir}/embeddings output_probe_algorithm_dir={output_dir}/algorithm
+      motor infer_embeddings --profile probe config_file="$(motor preset demo_{demo})" input_data_dir={model_initialization_dir}/data input_pretrained_algorithm_dir={model_initialization_dir}/pretrained external_index_dir={labels_dir} splits=[train,tuning,held_out] output_embeddings_dir={output_dir}/embeddings do_overwrite=true
+      motor train_probe --profile probe config_file="$(motor preset demo_{demo})" external_labels_dir={labels_dir} input_embeddings_dir={output_dir}/embeddings output_probe_algorithm_dir={output_dir}/algorithm
 
     predict: |-
-      motor predict_probe --profile probe input_embeddings_dir="$(meds-algorithm-resolve-input {model_initialization_dir}/algorithm input_embeddings_dir)" input_probe_algorithm_dir={model_initialization_dir}/algorithm external_index_dir={labels_dir} splits=[{split}] output_predictions_dir={output_dir}/predictions do_overwrite=true external_evaluation_labels_dir={labels_dir}
+      motor predict_probe --profile probe config_file="$(motor preset demo_{demo})" input_embeddings_dir="$(meds-algorithm-resolve-input {model_initialization_dir}/algorithm input_embeddings_dir)" input_probe_algorithm_dir={model_initialization_dir}/algorithm external_index_dir={labels_dir} splits=[{split}] output_predictions_dir={output_dir}/predictions do_overwrite=true external_evaluation_labels_dir={labels_dir}
 

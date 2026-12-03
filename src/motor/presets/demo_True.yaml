@@ -1,0 +1,61 @@
+# MEDS-DEV demo=true smoke-test preset. An execution test, never a scientific result.
+# Ported from the DEMO_OVERRIDES of florian6973/meds-model-motor-ft@9c25013 (src/motor_ft/config.py)
+# and florian6973/meds-model-motor-lp@d8cf883 (src/motor_lp/config.py). The MEDS-DEV MIMIC-IV demo has
+# about a hundred subjects, where an 11-layer model with a 16,384-entry vocabulary and 8,192 survival
+# tasks cannot be fitted at all.
+preprocess:
+  # One meds_reader worker: a raising worker deadlocks the parent instead of propagating.
+  num_threads: 1
+  vocab_size: 2048
+  num_tasks: 2048
+  num_bins: 4
+  final_layer_size: 64
+  tokens_per_batch: 2048
+  val_fraction: 0.2
+  meds_reader_convert_timeout_seconds: 900
+pretrain:
+  n_layers: 2
+  hidden_size: 64
+  n_heads: 4
+  intermediate_size: 128
+  attention_width: 64
+  max_steps: 60
+  warmup_steps: 5
+  eval_strategy: steps
+  save_strategy: steps
+  eval_steps: 30
+  save_steps: 30
+  logging_steps: 10
+  learning_rate: 0.0003
+finetune:
+  # One grid cell with RAISED learning rates: a 60-step backbone and a random head do not move at the
+  # production finetuning rates (measured AUROC 0.353 on a one-code fixture at 1e-6).
+  pretraining_lr: 0.001
+  lr_ratios: [0.1]
+  head_lr_ratios: [5.0]
+  num_epochs: 8
+  patience: 3
+  tokens_per_batch: 4096
+  min_subjects_per_batch: 1
+  num_proc: 1
+  # A hundred-subject demo cannot plateau meaningfully.
+  require_plateau: false
+  amp: false
+  device: auto
+finetune_predict:
+  tokens_per_batch: 2048
+  min_subjects_per_batch: 1
+  num_proc: 1
+  amp: false
+  allow_unplateaued: true
+  device: auto
+embeddings:
+  # Matches the demo pretrain's tokens_per_batch.
+  tokens_per_batch: 2048
+  min_subjects_per_batch: 1
+  num_proc: 1
+  amp: false
+  device: auto
+# The probe is a convex estimator solved to optimality: no demo change, convergence stays required.
+probe: {}
+probe_predict: {}

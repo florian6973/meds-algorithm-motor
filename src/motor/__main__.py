@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .motor import create_repository
 
+PRESETS = Path(__file__).parent / "presets"
+
 
 def _value(text: str):
     try:
@@ -48,10 +50,17 @@ def main() -> None:
         run_profile(repository, module="motor", argv=arguments)
         return
     parser = argparse.ArgumentParser(description="Run one declared MEDS algorithm profile")
-    parser.add_argument("command", help="run (prototype), profiles, commands, or a step name")
+    parser.add_argument("command", help="run (prototype), profiles, commands, preset <name>, or a step name")
     parser.add_argument("--profile", choices=repository.profiles)
     parser.add_argument("arguments", nargs="*", metavar="key=value")
     args = parser.parse_intermixed_args()
+    if args.command == "preset":
+        # Prints a packaged config_file path, e.g. `config_file=$(motor preset demo_{demo})` in MEDS-DEV.
+        preset = PRESETS / f"{args.arguments[0] if len(args.arguments) == 1 else ''}.yaml"
+        if len(args.arguments) != 1 or not preset.is_file():
+            parser.error(f"preset takes one of {sorted(p.stem for p in PRESETS.glob('*.yaml'))}")
+        print(preset)
+        return
     if args.command == "profiles":
         if args.arguments:
             parser.error("profiles does not accept key=value arguments")
