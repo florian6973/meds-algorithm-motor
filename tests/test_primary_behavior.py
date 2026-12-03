@@ -18,24 +18,31 @@ from pathlib import Path
 import polars as pl
 from sklearn.metrics import roc_auc_score
 
-from .e2e import FIXTURE_CONFIG, run_e2e
+from motor.__main__ import PRESETS
+from motor.config import MOTORConfig
+
+from .e2e import run_e2e
 from .motor_signal import SIGNAL_CODE
 
 POSITIVE_AUROC_FLOOR = 0.75
 CONTROL_AUROC_CEILING = 0.65
 REQUIRED_MARGIN = 0.15
 FIXTURE = {"n_train": 400, "n_tuning": 80, "n_held_out": 200}
-#: The finetune's own optimisation budget, as in meds-model-motor-ft@9c25013's test. Fixture subjects
-#: are ~21 positions each, so the shared 1,024-token batch holds dozens of them and six epochs are a
-#: handful of optimizer steps: no randomly initialised head trains in that, and the measured AUROC was
-#: chance (0.548). A 256-token batch over 40 epochs (patience 10) gives the optimiser ~hundreds of steps.
-#: The probe needs no change: LogisticRegressionCV is convex and sees every example at once.
+#: Both profiles run on the packaged MEDS-DEV smoke preset (presets/demo_True.yaml), as the old tests ran on
+#: DEMO_OVERRIDES: a 2-layer, 64-wide MOTOR pretrained for 60 steps. The shared conformance fixture
+#: (32-wide, 40 steps) is enough for the contract checks but too weak for a signal floor: on it the probe
+#: scored 0.713 and the finetune 0.548.
+DEMO = MOTORConfig.from_file(PRESETS / "demo_True.yaml")
+#: The finetune also gets meds-model-motor-ft@9c25013's own optimisation budget. Fixture subjects are ~21
+#: positions each, so a 4,096-token batch holds most of the cohort and eight epochs are a handful of
+#: optimizer steps; no randomly initialised head trains in that. 256-token batches over 40 epochs
+#: (patience 10) give it hundreds. The probe needs no change: LogisticRegressionCV is convex and sees
+#: every example at once.
 CONFIGS = {
     "finetune": dataclasses.replace(
-        FIXTURE_CONFIG,
-        finetune=dataclasses.replace(FIXTURE_CONFIG.finetune, tokens_per_batch=256, num_epochs=40, patience=10),
+        DEMO, finetune=dataclasses.replace(DEMO.finetune, tokens_per_batch=256, num_epochs=40, patience=10)
     ),
-    "probe": FIXTURE_CONFIG,
+    "probe": DEMO,
 }
 
 
