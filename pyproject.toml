@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "meds-algorithm-motor"
+version = "0.1.0"
+description = "MOTOR (time-to-event foundation model) pretrained with ORA\u0027s MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA\u0027s linear probe on frozen representations (probe)."
+readme = "README.md"
+authors = [{name = "Florent Pollet", email = "flo1.raymond@gmail.com"}]
+license = "MIT"
+license-files = ["LICENSE*"]
+
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6", "meds-algorithm[data]==0.4.0a7"]
+
+[project.optional-dependencies]
+orchestration = ["meds-algorithm[orchestration]==0.4.0a7"]
+# meds-evaluation is pinned to the version MEDS-DEV evaluates predictions with.
+test = ["meds-algorithm[conformance]==0.4.0a7"]
+
+[project.urls]
+Repository = "https://github.com/florian6973/meds-algorithm-motor"
+
+[project.scripts]
+motor = "motor.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/motor"]
+
+# Keep one editable source; copy only portable defaults into the installed wheel.
+[tool.hatch.build.targets.wheel.force-include]
+"configs/runs" = "motor/resources/runs"
+"algorithms" = "motor/resources/algorithms"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/configs/runs", "/algorithms", "/tests", "/scripts", "/docs", "/README.md", "/RELEASING.md", "/CHANGELOG.md", "/LICENSE*", "/pyproject.toml", "/uv.lock"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "meds_dev: opt-in end-to-end execution through MEDS-DEV",
+  "real_data: opt-in MIMIC-IV demo end-to-end conformance",
+  "slow: integration tests that create isolated environments or run a full algorithm profile",
+]

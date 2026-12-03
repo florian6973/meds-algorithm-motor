@@ -1,0 +1,21 @@
+# This file is managed by Copier. Edit copier.yml or rerun Copier instead of editing it directly.
+_commit: v0.4.0a4-2-g560c1a8
+_src_path: https://github.com/McDermottHealthAI/MEDS_algorithm_template
+algorithm_class: MOTOR
+algorithm_description: MOTOR (time-to-event foundation model) pretrained with ORA's
+    MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA's
+    linear probe on frozen representations (probe).
+algorithm_name: MOTOR
+algorithm_slug: motor
+author_email: flo1.raymond@gmail.com
+author_name: Florent Pollet
+implementation_source: https://github.com/zilinjing/femr_chao_meds_v3 @ 5adf7c6 (ORA,
+    vendored as motor._ora); ports of florian6973/meds-model-motor-ft and florian6973/meds-model-motor-lp;
+    MOTOR paper https://proceedings.iclr.cc/paper_files/paper/2024/hash/b36554b97da741b1c48c9de05c73993e-Abstract-Conference.html
+license_expression: MIT
+package_name: meds-algorithm-motor
+profiles:
+- finetune
+- probe
+repository_url: https://github.com/florian6973/meds-algorithm-motor
+uses_predicates: false
