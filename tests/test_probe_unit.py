@@ -193,6 +193,9 @@ def test_the_base_rate_is_named_rather_than_implied():
     truth = np.array([1] * 30 + [0] * 70)
     probabilities = np.full(100, 0.3)
     report = probe.score_report(truth, probabilities, train_prevalence=0.5, name="validation")
+    assert report["base_rate_log_loss_own_prevalence"] < report["base_rate_log_loss_train_prevalence"]
+    assert report["reduction_vs_train_prevalence"] > report["reduction_vs_own_prevalence"]
+    assert report["prevalence"] == pytest.approx(0.30)
 
 
 def test_the_base_rate_reproduces_motor_fts_published_number():
@@ -206,12 +209,15 @@ def test_the_base_rate_reproduces_motor_fts_published_number():
     report = probe.score_report(
         truth, np.full(truth.size, 0.5), train_prevalence=prevalence, name="check"
     )
+    assert report["base_rate_log_loss_train_prevalence"] == pytest.approx(0.6627, abs=5e-4)
+    assert 1.0 - 0.4785 / report["base_rate_log_loss_train_prevalence"] == pytest.approx(0.278, abs=1e-3)
 
 
 def test_a_single_class_split_reports_no_auroc_rather_than_zero():
     report = probe.score_report(
         np.ones(10, dtype=np.int64), np.full(10, 0.7), train_prevalence=0.5, name="degenerate"
     )
+    assert report["auroc"] is None
 
 
 # ------------------------------------------------------------------------- MOTOR family filter
@@ -241,18 +247,23 @@ def test_a_filtering_build_needs_no_codes_to_skip(monkeypatch):
     report = _reconcile(
         monkeypatch, active=True, requested=_sources.OPTIONAL_EXCLUDED_CODE_FAMILIES, vocabulary=VOCABULARY
     )
+    assert report["codes_added_to_skip"] == []
+    assert report["applied_by"] == "installed MOTOR_SurvivalCalculator"
 
 
 def test_the_pinned_build_gets_the_families_expanded_when_asked(monkeypatch):
     report = _reconcile(
         monkeypatch, active=False, requested=_sources.OPTIONAL_EXCLUDED_CODE_FAMILIES, vocabulary=VOCABULARY
     )
+    assert report["codes_added_to_skip"] == [
         "INFUSION_END//9",
         "INFUSION_START//9",
         "LAB//50912//mg/dL",
         "MEDICATION//1234",
     ]
+    assert report["applied_by"] == "codes_to_skip"
     for kept in ("DIAGNOSIS//ICD//10//A0100", "PROCEDURE//0016070", "MEDS_BIRTH"):
+        assert kept not in report["codes_added_to_skip"]
 
 
 def test_asking_for_no_filter_on_a_filtering_build_is_refused(monkeypatch):
@@ -262,6 +273,8 @@ def test_asking_for_no_filter_on_a_filtering_build_is_refused(monkeypatch):
 
 def test_the_pinned_builds_own_behaviour_is_the_default(monkeypatch):
     report = _reconcile(monkeypatch, active=False, requested=(), vocabulary=VOCABULARY)
+    assert report["codes_added_to_skip"] == []
+    assert report["library_filter_active"] is False
 
 
 # ---------------------------------------------------------------------------------------- device
