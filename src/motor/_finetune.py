@@ -2,7 +2,8 @@
 # (originally ported from zilinjing/femr_chao_meds_v3@9697ce7e (branch `original`) src/femr/omop_meds_tutorial/finetune_script/finetuning.py).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """The supervised half: full finetuning of the MOTOR backbone, and prediction from it.
 
 Ported from ``zilinjing/femr_chao_meds_v3`` branch ``original`` at ``9697ce7e``,

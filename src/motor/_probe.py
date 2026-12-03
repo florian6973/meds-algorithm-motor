@@ -2,7 +2,8 @@
 # (originally ported from ORA (zilinjing/femr_chao_meds_v3@5adf7c6) src/ora/omop_meds_tutorial/evaluation/classification_tte/linear_probe.py::logistic_regression).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """The readout: ORA's own default linear probe, and prediction from it.
 
 Ported from ``florian6973/femr_chao_meds_v3`` @ ``5adf7c6``,

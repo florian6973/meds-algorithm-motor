@@ -2,7 +2,8 @@
 # (originally calls ORA (zilinjing/femr_chao_meds_v3@5adf7c6) src/ora/omop_meds_tutorial/prepare.py and pretrain.py logic through the library API, with loss_type=motor).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """The pretraining half: everything that needs ``ora``, torch or meds_reader.
 
 ``preprocess_data`` and ``pretrain`` live here. They call the library API of

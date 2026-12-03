@@ -2,7 +2,8 @@
 # (originally written for the MOTOR-FT/LP ports as the keyed replacement for zilinjing/femr_chao_meds_v3@9697ce7e (branch `original`) src/femr/omop_meds_tutorial/finetune_script/dedup.py; the source rule is reimplemented in `source_rule` as a cross-check).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """Turn the finetuned model's raw per-position output into one prediction per requested key.
 
 A subject with several labels needs several batch windows -- ``LabeledSubjectTaskWithLabels``

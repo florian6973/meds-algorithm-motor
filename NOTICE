@@ -15,3 +15,10 @@ Every vendored file starts with a header naming its source file and listing the 
   the time-to-event lookup);
 - src/motor/_ora/__init__.py: `__version__` fixed to "0.2.0".
 The two FEMR fixes are on som-shahlab/femr main (a67aad8) and not in any FEMR release on PyPI (latest 0.2.4).
+
+src/motor/_backend.py, _dedup.py, _embeddings.py, _finetune.py, _probe.py and _task.py adapt code from ORA
+(src/ora/omop_meds_tutorial/prepare.py, pretrain.py, evaluation/common/generate_features.py,
+evaluation/classification_tte/linear_probe.py) and from its `original` branch at
+9697ce7e4afb4e82ec364c95aa360105ffbbaa34 (src/femr/omop_meds_tutorial/finetune_script/finetuning.py,
+task_local.py, dedup.py). Each file's header names its sources. The adapted code remains under the Apache
+License, Version 2.0; the changes made here are MIT-licensed.

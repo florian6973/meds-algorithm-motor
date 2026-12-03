@@ -2,7 +2,8 @@
 # (originally LabeledSubjectTaskWithLabels from zilinjing/femr_chao_meds_v3@9697ce7e (branch `original`) src/femr/omop_meds_tutorial/finetune_script/task_local.py, FineTuneModel from finetuning.py; FrozenEncoderModel from florian6973/meds-model-motor-lp@d8cf883 src/motor_lp/ora_task.py).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """The two classes that must exist at module scope, ported from zilin's ``finetune_script``.
 
 Source: ``zilinjing/femr_chao_meds_v3`` branch ``original`` at ``9697ce7e``, files

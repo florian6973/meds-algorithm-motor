@@ -2,7 +2,8 @@
 # (originally ported from ORA (zilinjing/femr_chao_meds_v3@5adf7c6) src/ora/omop_meds_tutorial/evaluation/common/generate_features.py and src/ora/models/architecture/embedding.py::compute_features).
 # Changes for meds-algorithm-motor: ORA imports point at the vendored motor._ora; module renamed and
 # old-contract command/manifest plumbing removed (meds-algorithm core owns staging and manifests).
-# Licensed under this package's MIT license.
+# Our changes are licensed under this package's MIT license; the code adapted from ORA/FEMR remains under
+# the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt). See NOTICE.
 """``infer``: one frozen forward pass, and the representation store it publishes.
 
 Ported from ``florian6973/femr_chao_meds_v3`` @ ``5adf7c6``,
