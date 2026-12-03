@@ -193,7 +193,7 @@
 
 | Suite/run | Exact command | Pass/skip counts | Coverage/result |
 |---|---|---|---|
-| Local | `OMP_NUM_THREADS=4 uv run pytest -rs` (WSL Ubuntu, Python 3.11.15, CPU only) | __COUNTS__ | __LOCALRESULT__ |
+| Local | `OMP_NUM_THREADS=4 uv run pytest -rs` (WSL Ubuntu, Python 3.11.15, CPU only) | 64 passed, 4 skipped, 0 failed (418.9 s). The 4 skips are the opt-in MEDS-DEV and MIMIC-IV demo conformance cases (2 per profile): `explicitly select -m meds_dev or -m real_data`. | Both profiles pass, in conformance (end-to-end, label-blind rerun with bit-identical predictions, null world at chance, SLURM dry run, report) and in the primary-behaviour test above. `scripts/check_release.py` passes. `scripts/check_distribution.sh` passes: the sdist and wheel build, `twine check --strict` passes, the wheel installs into a fresh venv with and without `[orchestration]`, the wheel smoke tests pass, and `uv pip check` finds all 82 packages compatible. |
 | MEDS-DEV | `uv run pytest -m meds_dev -rs` | not run | not run from this repository; needs a MEDS-DEV checkout with the MIMIC-IV demo |
 | MIMIC-IV demo | `uv run pytest -m real_data -rs` | not run | awaiting the review gate below |
 | Full target dataset (name/revision: none yet) | none | not run | awaiting the review gate below |
@@ -224,7 +224,7 @@ Recorded by meds-algorithm core in each artifact's `manifest.yaml` during the pr
 
 ## Environment and provenance
 
-- Algorithm commit and dirty state: the commit that adds this report, built on `d37b5b1`; clean when tested.
+- Algorithm commit and dirty state: `14e8e69` (clean) for the local suite and release checks; this commit only adds their results to this file.
 - Dataset/task identifiers: synthetic fixtures only (`tests/motor_signal.py`, and core's conformance and
   null-world datasets).
 - Dataset, task, and predicate revisions: not applicable; the data is synthetic and generated per run with
