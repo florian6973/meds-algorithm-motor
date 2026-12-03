@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 PAYLOAD_VERSION = 1
 FORMATS = {
-    "prepared_data": "motor.prepared_data",
+    "patients": "motor.prepared_data",  # keyed by meds_algorithm.ArtifactType value
     "pretrained_algorithm": "motor.pretrained_model",
     "finetuned_algorithm": "motor.finetuned_model",
     "embeddings": "motor.embeddings",
@@ -161,7 +161,7 @@ class MOTOR(FinetuneAlgorithm, ProbeAlgorithm):
             summary["batches"]["val"],
         )
         _summarize(out, "preprocess_data", summary)
-        return _payload("prepared_data")
+        return _payload("patients")
 
     def pretrain(self, request: PretrainRequest) -> PayloadMetadata:
         """``pretrain.py --loss_type motor``; publishes the best checkpoint as ``motor_model``."""
