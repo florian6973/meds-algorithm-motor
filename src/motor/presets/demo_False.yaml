@@ -1,0 +1,9 @@
+# MEDS-DEV demo=false: the sources' defaults (see motor._sources and motor.config). Every group is
+# listed so the file documents where each step's settings live; empty groups keep their defaults.
+preprocess: {}
+pretrain: {}
+finetune: {}
+finetune_predict: {}
+embeddings: {}
+probe: {}
+probe_predict: {}

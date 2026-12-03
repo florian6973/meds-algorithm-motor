@@ -26,6 +26,61 @@ contract. The contract standardizes MEDS input, command meanings and arguments, 
 final predictions, measurements, MEDS-DEV packaging, and operational interfaces. The algorithm owns every
 computational choice and every intermediate payload.
 
+## Where the code comes from
+
+| Part | Source | Where it lives here |
+|---|---|---|
+| ORA (tokenizer, MOTOR task, transformer, trainer glue) | [zilinjing/femr_chao_meds_v3](https://github.com/zilinjing/femr_chao_meds_v3) `main` @ `5adf7c6`, Apache-2.0 | `src/motor/_ora/`, vendored with FEMR fixes `264eb13` and `37a9974` applied |
+| Finetuning path (`train_finetune`, `predict_finetune`) | same repository, branch `original` @ `9697ce7e` (`finetune_script/`), via [meds-model-motor-ft](https://github.com/florian6973/meds-model-motor-ft) @ `9c25013` | `_finetune.py`, `_task.py`, `_dedup.py` |
+| Linear probe (`infer_embeddings`, `train_probe`, `predict_probe`) | ORA `main`'s `generate_features.py` + `linear_probe.py`, via [meds-model-motor-lp](https://github.com/florian6973/meds-model-motor-lp) @ `d8cf883` | `_embeddings.py`, `_probe.py` |
+| Shared pretraining (`preprocess_data`, `pretrain`) | ORA `prepare.py` / `pretrain.py`, via meds-model-motor-ft | `_backend.py`, `_data.py`, `_ontology.py` |
+
+Every ported file starts with a header naming its source repository, commit and original path.
+`motor._sources.source_revisions()` is written into every step's `summary.json`.
+
+**License.** This package's own code is MIT (`LICENSE`). The vendored ORA code under
+`src/motor/_ora/` keeps its Apache-2.0 license (`LICENSES/Apache-2.0.txt`, `NOTICE`); the package's
+SPDX expression is `MIT AND Apache-2.0`.
+
+## Installation
+
+```bash
+uv sync --extra test        # Python 3.11 or 3.12 (xformers 0.0.29.post3 has no 3.13 wheels)
+```
+
+Every dependency is on PyPI. torch is pinned to 2.6.0 with xformers 0.0.29.post3.
+
+## Configuration and presets
+
+`MOTORConfig` has one group per step: `preprocess`, `pretrain`, `finetune`, `finetune_predict`,
+`embeddings`, `probe`, `probe_predict`. Defaults are the sources' own values (11-layer, 768-wide
+transformer, 16,384-token vocabulary, 8,192 MOTOR tasks, 20-epoch pretraining with early stopping,
+a 15-cell finetuning learning-rate grid, `LogisticRegressionCV(scoring="roc_auc")`).
+
+Two packaged presets serve MEDS-DEV's `demo` flag:
+
+```bash
+motor preset demo_True     # prints the path of a smoke-sized config (2 layers, 60 steps)
+motor preset demo_False    # the sources' defaults
+motor pretrain --profile probe config_file="$(motor preset demo_True)" ...
+```
+
+Devices: `pretrain.device` defaults to `auto` (CUDA if visible, else CPU). Finetuning and embedding
+default to `cuda:0`; set `device=cpu` (or `auto`) to run on CPU, where ORA's pure-PyTorch reference
+attention is used and bf16 autocast is skipped. CPU runs are slow but complete and bit-reproducible.
+
+Scientific guards kept from the ports:
+
+- `finetune.require_plateau` / `finetune_predict.allow_unplateaued`: a finetune whose tuning loss
+  never plateaued is refused at predict time unless explicitly allowed (recorded in the summary).
+- `probe.require_convergence` / `probe_predict.allow_unconverged`: the same for the probe's solver.
+- `*.uncovered_key_policy`: a requested key that no model position covers (its prediction time is
+  before the subject's first in-vocabulary event) is an error by default. `train_prevalence` fills it
+  with the training prevalence; the probe's training step may `drop` or use `asof` instead. Counts are
+  always recorded.
+- Duplicate representations of one key are resolved by `_dedup` (most history wins) and cross-checked
+  against the source's as-of rule; the disagreement is reported.
+
 ## Algorithm profile commands
 
 - `finetune`: `preprocess_data → pretrain → train_finetune → predict_finetune`

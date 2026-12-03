@@ -1,14 +1,22 @@
 """Connect this algorithm to the shared acceptance suite."""
 
+import os
+from dataclasses import replace
 from pathlib import Path
 
-import pytest
+# Fixture configurations run on CPU for bit-reproducibility (ORA's pure-PyTorch reference attention);
+# hiding GPUs keeps subprocesses off a shared accelerator. Real runs use the configured device.
+os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
-from meds_algorithm.conformance.cases import AlgorithmCase
-from motor.motor import STUB_PROFILES, create_repository
-from motor.config import MOTORConfig
+import pytest  # noqa: E402
+from meds_algorithm.conformance.cases import AlgorithmCase  # noqa: E402
 
-from .e2e import fitted_codes, prepare_meds_dev_run, run_e2e
+from motor.config import MOTORConfig  # noqa: E402
+from motor.motor import STUB_PROFILES, create_repository  # noqa: E402
+
+from .e2e import FIXTURE_CONFIG, fitted_codes, prepare_meds_dev_run, run_e2e  # noqa: E402
+
+PRESETS = Path(__file__).resolve().parents[1] / "src" / "motor" / "presets"
 
 
 @pytest.fixture(scope="session")
@@ -17,8 +25,12 @@ def algorithm_case():
         root=Path(__file__).resolve().parents[1],
         name="motor",
         create_repository=create_repository,
-        # Add representative overrides and supply any required constructor arguments.
-        configurations=(MOTORConfig(),),
+        configurations=(
+            MOTORConfig(),  # source defaults
+            FIXTURE_CONFIG,
+            MOTORConfig.from_file(PRESETS / "demo_True.yaml"),
+            replace(FIXTURE_CONFIG, probe=replace(FIXTURE_CONFIG.probe, regularisation_selection="validation_split")),
+        ),
         stub_profiles=STUB_PROFILES,
         run_e2e=run_e2e,
         fitted_codes=fitted_codes,

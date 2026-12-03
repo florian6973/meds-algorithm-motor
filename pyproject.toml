@@ -8,11 +8,31 @@ version = "0.1.0"
 description = "MOTOR (time-to-event foundation model) pretrained with ORA\u0027s MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA\u0027s linear probe on frozen representations (probe)."
 readme = "README.md"
 authors = [{name = "Florent Pollet", email = "flo1.raymond@gmail.com"}]
-license = "MIT"
-license-files = ["LICENSE*"]
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "LICENSES/*"]
 
-requires-python = ">=3.11"
-dependencies = ["pyyaml>=6", "meds-algorithm[data]==0.4.0a7"]
+# xformers 0.0.29.post3 (pinned with torch 2.6.0 by ORA) publishes wheels for CPython <= 3.12 only.
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "pyyaml>=6",
+  "meds-algorithm[data]==0.4.0a7",
+  # ORA @ 5adf7c6 (vendored as motor._ora) pins these; see NOTICE and IMPLEMENTATION_REPORT.md.
+  "torch==2.6.0",
+  "xformers==0.0.29.post3",
+  "meds==0.3.3",
+  "meds-reader==0.1.13",
+  "transformers>=4.44,<5",
+  "datasets>=2.15",
+  "safetensors>=0.4.5",
+  "accelerate>=0.26.0",
+  "msgpack>=1.0.5",
+  "numpy>=1.22",
+  "tqdm>=4.60",
+  "scipy>=1.6",
+  "pyarrow>=15",
+  "polars>=1",
+  "scikit-learn>=1.4",
+]
 
 [project.optional-dependencies]
 orchestration = ["meds-algorithm[orchestration]==0.4.0a7"]
@@ -34,7 +54,7 @@ packages = ["src/motor"]
 "algorithms" = "motor/resources/algorithms"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/configs/runs", "/algorithms", "/tests", "/scripts", "/docs", "/README.md", "/RELEASING.md", "/CHANGELOG.md", "/LICENSE*", "/pyproject.toml", "/uv.lock"]
+include = ["/src", "/configs/runs", "/algorithms", "/tests", "/scripts", "/docs", "/README.md", "/RELEASING.md", "/CHANGELOG.md", "/LICENSE", "/LICENSES", "/NOTICE", "/pyproject.toml", "/uv.lock"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
