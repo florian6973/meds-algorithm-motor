@@ -44,7 +44,8 @@ PREDICTIONS = PayloadMetadata("meds_evaluation.binary_predictions", 1)
 KEYS = ("subject_id", "prediction_time")
 PROBABILITY = "predicted_boolean_probability"
 SUMMARY_FILE = "summary.json"
-UNCOVERED_FILE = "uncovered_keys.parquet"
+# Arrow IPC, not Parquet: every *.parquet in a predictions artifact is read as a prediction shard.
+UNCOVERED_FILE = "uncovered_keys.arrow"
 
 
 def _payload(kind: str) -> PayloadMetadata:
@@ -95,7 +96,7 @@ def _write_predictions(
 
     if uncovered.height and policy == "error":
         examples = uncovered.head(5).select(*KEYS).to_dicts()
-        uncovered.select(*KEYS).write_parquet(Path(directory) / UNCOVERED_FILE)
+        uncovered.select(*KEYS).write_ipc(Path(directory) / UNCOVERED_FILE)
         raise RuntimeError(
             f"{stage}: {uncovered.height} of {requested.height} requested keys received no prediction "
             f"(first: {examples}). A key goes unpredicted when no batch window placed a position at or "
@@ -116,7 +117,7 @@ def _write_predictions(
         raise RuntimeError(f"wrote {frame.height} predictions for {requested.height} requested keys")
     frame.select(*KEYS, "predicted_boolean_value", PROBABILITY).write_parquet(Path(directory) / "predictions.parquet")
     if uncovered.height:
-        uncovered.select(*KEYS).write_parquet(Path(directory) / UNCOVERED_FILE)
+        uncovered.select(*KEYS).write_ipc(Path(directory) / UNCOVERED_FILE)
     return {
         "requested_keys": requested.height,
         "scored_keys": covered.height,

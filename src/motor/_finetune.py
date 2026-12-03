@@ -39,7 +39,8 @@ FINETUNE_LOSS_TYPE = "labeled_subjects"
 FINETUNED_DIR = "finetuned_model"
 STATE_FILE = "model.pt"
 METADATA_FILE = "finetune.json"
-RAW_PREDICTIONS_FILE = "raw_positions.parquet"
+# Arrow IPC, not Parquet: every *.parquet in a predictions artifact is read as a prediction shard.
+RAW_PREDICTIONS_FILE = "raw_positions.arrow"
 ONTOLOGY_FILE = "ontology.pkl"
 
 
@@ -1076,7 +1077,7 @@ def run_predict(
     # The per-position output, before any selection. This is what the source writes as its `_raw`
     # parquet and feeds to dedup.py, and it is the only place the duplicate windows are visible --
     # once a key has one probability, nothing downstream can show that it had three.
-    raw.write_parquet(Path(destination) / RAW_PREDICTIONS_FILE)
+    raw.write_ipc(Path(destination) / RAW_PREDICTIONS_FILE)
 
     predicted = requested_ns.join(
         selected.select("subject_id", "prediction_time_ns", "probability"),

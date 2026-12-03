@@ -48,7 +48,8 @@ COEFFICIENTS_FILE = "probe.npz"
 METADATA_FILE = "probe.json"
 FITTING_KEYS_FILE = "fitting_keys.parquet"
 UNCOVERED_KEYS_FILE = "uncovered_keys.parquet"
-RAW_PREDICTIONS_FILE = "raw_positions.parquet"
+# Arrow IPC, not Parquet: every *.parquet in a predictions artifact is read as a prediction shard.
+RAW_PREDICTIONS_FILE = "raw_positions.arrow"
 
 #: Below this the closed form is not reproducing the estimator and the artifact must not be
 #: published: ``predict`` would return a different number from the one ``supervised_train``
@@ -863,7 +864,7 @@ def run_predict(
     cohort_rows = cohort["row_order"].to_numpy().astype("int64")
     cohort_probabilities = apply_probe(features[cohort_rows, :], coefficients, intercept)
     raw = cohort.with_columns(pl.Series("probability", cohort_probabilities, dtype=pl.Float64))
-    raw.write_parquet(Path(destination) / RAW_PREDICTIONS_FILE)
+    raw.write_ipc(Path(destination) / RAW_PREDICTIONS_FILE)
     selected = dedup_module.select_best(raw)
     duplicates = dedup_module.duplicate_report(raw)
     agreement = dedup_module.compare_with_source_rule(
