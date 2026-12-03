@@ -1152,6 +1152,9 @@ def run_pretrain(
     # loss_type is what selects the head: FEMRModel.create_task_head dispatches on it, not on
     # task_config.task_type, and raises for anything it does not know. Passed explicitly rather than
     # left to pretrain.py's default, so the manifest and the model cannot disagree about it.
+    # Seed before the model exists: its random initialisation happens here, and the Trainer only seeds
+    # (TrainingArguments.seed) when it is constructed, after this line.
+    transformers.set_seed(seed)
     model = motor._ora.models.architecture.embedding.FEMRModel(model_config, loss_type=cfg.LOSS_TYPE)
 
     class _EarlyStopping(transformers.EarlyStoppingCallback):

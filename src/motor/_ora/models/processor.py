@@ -6,6 +6,11 @@
 # - imports rewritten from `ora.` to `motor._ora.`
 # - `FEMRBatchProcessor.convert_dataset`: `num_proc // 4` -> `(num_proc + 3) // 4`, so `num_proc < 4` no longer
 #   reaches `datasets` as 0 (femr commit 264eb13, som-shahlab/femr main; not in femr 0.2.4).
+# - Determinism for a fixed seed (no change to what is computed, only to which of several equally valid
+#   outcomes a run gets): `convert_dataset` sorts the per-window rows by (subject_id, start_index) instead
+#   of subject_id alone, whose ties kept `db.map`'s nondeterministic completion order; and
+#   `BatchCreator.add_subject` draws label subsampling from `random.Random(subject_id)` instead of the
+#   unseeded module-level `random`.
 
 from __future__ import annotations
 
@@ -172,6 +177,7 @@ class BatchCreator:
         per_subject_token_indices: List[int] = [0]
 
         birth = motor._ora.pat_utils.get_subject_birthdate(subject)
+        subsample_rng = random.Random(subject.subject_id)
         self.tokenizer.start_subject()
         if self.task is not None:
             self.task.start_subject(subject, self.tokenizer.ontology)
@@ -229,7 +235,7 @@ class BatchCreator:
             if (self.task is not None) and (last_time is not None):
                 # Now we have to consider whether or not to have labels for this time step
                 # The add_event function returns how many labels to assign for this time
-                if subsample_task_fraction == 1 or random.random() < subsample_task_fraction:
+                if subsample_task_fraction == 1 or subsample_rng.random() < subsample_task_fraction:
                     #Ask the task how many labels to place at the previous timestep index. 
                     # num_added = 0/1, depneding on if there is still future tte event to predict
                     #Append that many copies of the current age‐index into per_subject_label_indices
@@ -529,7 +535,7 @@ class FEMRBatchProcessor:
         lengths = np.concatenate(length_chunks)
 
         # Sort by subject_id (column 0) to group same subjects together
-        order = np.argsort(lengths[:, 0])
+        order = np.lexsort((lengths[:, 1], lengths[:, 0]))
         lengths = lengths[order, :]
 
         # Shuffle the subjects to avoid bias in the order of the batches
