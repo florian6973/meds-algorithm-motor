@@ -943,6 +943,16 @@ def run_preprocess(
         )
         codes_to_skip = sorted(set(codes_to_skip) | set(family_filter["codes_added_to_skip"]))
 
+        candidate_codes = sum(1 for entry in tokenizer.dictionary["vocab"] if entry["type"] == "code")
+        if candidate_codes == 0:
+            # ORA would fail inside np.percentile on an empty sample; say what actually happened.
+            raise RuntimeError(
+                f"the fitted vocabulary ({len(tokenizer.dictionary['vocab'])} entries) contains no plain "
+                "code entries, only numeric-value bins, so MOTOR has no survival tasks to fit. Raise "
+                f"preprocess.vocab_size (now {settings.vocab_size}) or lower preprocess.num_numeric "
+                f"(now {settings.num_numeric})."
+            )
+
         motor_task = motor._ora.models.tasks.motor.MOTOR_Task.fit_pretraining_task_info(
             main_database,
             tokenizer,
@@ -1289,7 +1299,7 @@ def run_pretrain(
             "vocab_size": int(tokenizer.vocab_size),
             "num_tasks": len(motor_task.pretraining_task_info),
             "num_time_bins": len(motor_task.time_bins) - 1,
-            "final_layer_size": settings.final_layer_size,
+            "final_layer_size": int(motor_task.final_layer_size),
             "parameters": parameter_counts(model),
         },
     }

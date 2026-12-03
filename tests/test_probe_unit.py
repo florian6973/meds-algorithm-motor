@@ -73,11 +73,12 @@ def test_the_estimator_is_the_sources_and_every_default_is_written_down():
     assert settings.penalty == "l2"
     assert settings.solver == "lbfgs"
     assert settings.random_state is None, "linear_probe.py passes none"
-    # The one value this port does NOT take from the source, and it is declared as such so every
-    # manifest's `differs_from_source` block carries it.
+    # The one value this port does NOT take from the source, declared with its reason in
+    # PROBE_ESTIMATOR, which every step summary carries under source.estimator.
     assert settings.max_iter == 1000
-    assert any(
-    ), "the reason has to travel with the number"
+    reason = _sources.PROBE_ESTIMATOR["not_relied_on"]["max_iter"]
+    assert "1000" in reason and "100" in reason, "the reason has to travel with the number"
+    assert "max_iter" not in _sources.PROBE_ESTIMATOR["sklearn_defaults_relied_on"]
     assert _sources.PROBE_ESTIMATOR["explicit_in_source"] == {"scoring": "roc_auc"}
     assert _sources.PROBE_ESTIMATOR["sklearn_defaults_relied_on"]["Cs"] == 10
 
@@ -179,7 +180,7 @@ def test_too_few_minority_examples_for_the_folds_is_refused_with_the_reason():
 
 
 def test_an_unknown_selection_mode_is_refused(monkeypatch):
-    with pytest.raises(ValueError, match="unknown regularisation_selection"):
+    with pytest.raises(ValueError, match="regularisation_selection must be 'internal_cv' or 'validation_split'"):
         _fit(_alternating(), regularisation_selection="held_out")
 
 
@@ -433,7 +434,8 @@ def test_scikit_learns_defaults_are_still_the_ones_the_source_relies_on():
     assert defaults["class_weight"] is None
     assert defaults["fit_intercept"] is True
     recorded = _sources.PROBE_ESTIMATOR["sklearn_defaults_relied_on"]
-    for key in ("Cs", "solver", "max_iter", "refit", "class_weight", "fit_intercept"):
+    # max_iter is overridden (1000), so it is recorded under not_relied_on rather than here.
+    for key in ("Cs", "solver", "refit", "class_weight", "fit_intercept"):
         assert recorded[key] == defaults[key], (
             f"config.PROBE_ESTIMATOR records {key}={recorded[key]!r} but scikit-learn's default is "
             f"{defaults[key]!r}; the manifest would describe a readout that is not the one that ran"
