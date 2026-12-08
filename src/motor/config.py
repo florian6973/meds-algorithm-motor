@@ -194,6 +194,9 @@ class FinetunePredictSettings:
     #: ``train_prevalence`` fills them; ``declared_exclusion`` is not offered here because the
     #: contract requires one prediction per requested key.
     uncovered_key_policy: str = "error"
+    #: Under ``asof``: what to do with a key it cannot reach (no position of its subject at or before
+    #: its prediction time). ``error`` refuses; ``train_prevalence`` fills it and counts it.
+    unreachable_key_policy: str = "error"
     decision_threshold: float = 0.5
     tokens_per_batch: int = 65536
     min_subjects_per_batch: int = 8
@@ -209,6 +212,8 @@ class FinetunePredictSettings:
     def validate(self) -> None:
         if self.uncovered_key_policy not in _PREDICT_UNCOVERED_POLICIES:
             raise ValueError("finetune_predict.uncovered_key_policy must be 'error', 'asof' or 'train_prevalence'")
+        if self.unreachable_key_policy not in ("error", "train_prevalence"):
+            raise ValueError("finetune_predict.unreachable_key_policy must be 'error' or 'train_prevalence'")
         _check_device(self.device, allow_auto=True)
 
 
@@ -253,6 +258,10 @@ class ProbeSettings:
     require_convergence: bool = True
     #: ``error``, ``asof`` (ORA's many-to-one rule for the leftovers) or ``drop``.
     uncovered_key_policy: str = "error"
+    #: Under ``asof``: what to do with a label it cannot reach (no position of its subject at or
+    #: before its prediction time). ``error`` refuses; ``drop`` leaves it out of the fit, as
+    #: ``linear_probe.py`` does, and records it.
+    unreachable_key_policy: str = "error"
 
     def validate(self) -> None:
         if set(self.train_splits) & set(self.validation_splits):
@@ -261,6 +270,8 @@ class ProbeSettings:
             raise ValueError("probe.regularisation_selection must be 'internal_cv' or 'validation_split'")
         if self.uncovered_key_policy not in ("error", "asof", "drop"):
             raise ValueError("probe.uncovered_key_policy must be 'error', 'asof' or 'drop'")
+        if self.unreachable_key_policy not in ("error", "drop"):
+            raise ValueError("probe.unreachable_key_policy must be 'error' or 'drop'")
         if self.n_cs < 1 or self.cv_folds < 2 or self.max_iter < 1:
             raise ValueError("probe.n_cs, probe.cv_folds (>= 2) and probe.max_iter must be positive")
 
@@ -269,14 +280,17 @@ class ProbeSettings:
 class ProbePredictSettings:
     """Apply the fitted probe to the requested evaluation index."""
 
-    #: As ``FinetunePredictSettings.uncovered_key_policy``.
+    #: As ``FinetunePredictSettings.uncovered_key_policy`` and ``unreachable_key_policy``.
     uncovered_key_policy: str = "error"
+    unreachable_key_policy: str = "error"
     decision_threshold: float = 0.5
     allow_unconverged: bool = False
 
     def validate(self) -> None:
         if self.uncovered_key_policy not in _PREDICT_UNCOVERED_POLICIES:
             raise ValueError("probe_predict.uncovered_key_policy must be 'error', 'asof' or 'train_prevalence'")
+        if self.unreachable_key_policy not in ("error", "train_prevalence"):
+            raise ValueError("probe_predict.unreachable_key_policy must be 'error' or 'train_prevalence'")
 
 
 @dataclass(frozen=True)

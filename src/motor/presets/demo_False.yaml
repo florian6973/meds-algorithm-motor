@@ -5,11 +5,16 @@ pretrain: {}
 finetune: {}
 # A key no position was matched to exactly (a second label between the same two events, which is most
 # labels of an hourly task) takes the latest position at or before its prediction time: the sources'
-# many-to-one join (featurizers.core.join_labels). A key with no earlier position is still refused.
+# many-to-one join (featurizers.core.join_labels). A key with no earlier position at all is dropped
+# from the probe's fit (as linear_probe.py does) and filled with the training prevalence at predict
+# time (MEDS-DEV needs one prediction per key); both are counted in the step's summary.
 finetune_predict:
   uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
 embeddings: {}
 probe:
   uncovered_key_policy: asof
+  unreachable_key_policy: drop
 probe_predict:
   uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence

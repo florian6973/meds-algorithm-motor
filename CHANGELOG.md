@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.2 (unreleased)
+
+- New `unreachable_key_policy` for keys the as-of fallback cannot reach (no position of the subject at
+  or before the prediction time): `error` (default) or `drop` for `probe`; `error` (default) or
+  `train_prevalence` for `probe_predict` and `finetune_predict`. It applies under
+  `uncovered_key_policy=asof`.
+- The MEDS-DEV presets set `drop` for the probe's fit (as `linear_probe.py` does) and
+  `train_prevalence` at predict time. With 0.1.1 a full dataset still refused a few labels per task.
+  The counts are recorded in the step summaries.
+
 ## 0.1.1 (unreleased)
 
 - `predict_probe` and `predict_finetune` accept `uncovered_key_policy=asof`, the rule `train_probe` already

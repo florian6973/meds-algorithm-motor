@@ -365,7 +365,7 @@ def test_the_demo_does_not_relax_the_convergence_gate():
     assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe.require_convergence is True
     # The only change from the defaults is the sources' as-of rule for uncovered keys, as in demo_False.
     assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe == cfg.ProbeSettings(
-        uncovered_key_policy="asof"
+        uncovered_key_policy="asof", unreachable_key_policy="drop"
     )
 
 

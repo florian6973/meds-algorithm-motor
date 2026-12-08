@@ -78,7 +78,9 @@ Scientific guards kept from the ports:
   default. This happens to a second label between the same two events (one position per gap), which is
   most labels of an hourly task, and to a label before the subject's first in-vocabulary event. `asof`
   (every step, and what the MEDS-DEV presets use) scores the key from the latest position at or before
-  its prediction time, the sources' many-to-one join, and still refuses a key with no earlier position.
+  its prediction time, the sources' many-to-one join. A key with no earlier position at all is handled
+  by `*.unreachable_key_policy`: `error` (the default), `drop` from the probe's fit (as
+  `linear_probe.py` does), or `train_prevalence` at predict time; the MEDS-DEV presets use the last two.
   `train_prevalence` (predict steps) fills it with the training prevalence; `drop` (the probe's training
   step) leaves it out of the fit. Counts are always recorded.
 - Duplicate representations of one key are resolved by `_dedup` (most history wins) and cross-checked

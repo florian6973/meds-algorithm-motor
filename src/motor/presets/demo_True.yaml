@@ -45,6 +45,7 @@ finetune:
 finetune_predict:
   # As in demo_False: the sources' as-of rule for keys with no exact position.
   uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
   tokens_per_batch: 2048
   min_subjects_per_batch: 1
   num_proc: 1
@@ -62,5 +63,7 @@ embeddings:
 # Uncovered keys follow the sources' as-of rule, as in demo_False.
 probe:
   uncovered_key_policy: asof
+  unreachable_key_policy: drop
 probe_predict:
   uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
