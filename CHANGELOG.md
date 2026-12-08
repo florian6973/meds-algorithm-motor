@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.3 (unreleased)
+
+- `probe.standardize` (default off, as in the source): z-score each representation feature with the fitting
+  split's mean and standard deviation before `LogisticRegressionCV`; the scaling is folded into the published
+  coefficients, so `predict_probe` is unchanged. Recorded in probe.json under `estimator.standardization`.
+- The MEDS-DEV presets set `probe.standardize=true`, `probe.max_iter=5000`, `probe.require_convergence=false`
+  and `probe_predict.allow_unconverged=true`: an unconverged probe is published and scored, and its
+  convergence report is kept in the train and predict summaries.
+
 ## 0.1.2 (unreleased)
 
 - New `unreachable_key_policy` for keys the as-of fallback cannot reach (no position of the subject at

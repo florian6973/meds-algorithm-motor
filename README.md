@@ -73,7 +73,12 @@ Scientific guards kept from the ports:
 
 - `finetune.require_plateau` / `finetune_predict.allow_unplateaued`: a finetune whose tuning loss
   never plateaued is refused at predict time unless explicitly allowed (recorded in the summary).
-- `probe.require_convergence` / `probe_predict.allow_unconverged`: the same for the probe's solver.
+- `probe.require_convergence` / `probe_predict.allow_unconverged`: the same for the probe's solver. The
+  MEDS-DEV presets turn both off since 0.1.3, so an unconverged probe is still scored; `convergence` stays
+  recorded in the train and predict summaries.
+- `probe.standardize`: z-score the representation with the fitting split's statistics before the
+  estimator, folded back into the published coefficients (off by default, as in the source; on in the
+  MEDS-DEV presets since 0.1.3, with `probe.max_iter=5000`).
 - `*.uncovered_key_policy`: a requested key that no model position was matched to is an error by
   default. This happens to a second label between the same two events (one position per gap), which is
   most labels of an hourly task, and to a label before the subject's first in-vocabulary event. `asof`

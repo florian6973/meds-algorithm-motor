@@ -59,11 +59,15 @@ embeddings:
   num_proc: 1
   amp: false
   device: auto
-# The probe is a convex estimator solved to optimality: no demo change, convergence stays required.
-# Uncovered keys follow the sources' as-of rule, as in demo_False.
+# The probe settings are demo_False's: the sources' as-of rule for uncovered keys, a standardised
+# representation, 5000 iterations, and an unconverged probe published with its convergence recorded.
 probe:
   uncovered_key_policy: asof
   unreachable_key_policy: drop
+  standardize: true
+  max_iter: 5000
+  require_convergence: false
 probe_predict:
   uncovered_key_policy: asof
   unreachable_key_policy: train_prevalence
+  allow_unconverged: true

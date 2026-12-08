@@ -256,6 +256,10 @@ class ProbeSettings:
     #: ``internal_cv`` (source) or ``validation_split``.
     regularisation_selection: str = "internal_cv"
     require_convergence: bool = True
+    #: Standardise each feature with the fitting split's mean and standard deviation before the
+    #: estimator (the source hands it the raw representation). The scaling is folded back into the
+    #: published coefficients, so prediction applies the same closed form either way.
+    standardize: bool = False
     #: ``error``, ``asof`` (ORA's many-to-one rule for the leftovers) or ``drop``.
     uncovered_key_policy: str = "error"
     #: Under ``asof``: what to do with a label it cannot reach (no position of its subject at or
