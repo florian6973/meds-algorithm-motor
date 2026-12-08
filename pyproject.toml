@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "meds-algorithm-motor"
-version = "0.1.0"
+version = "0.1.1"
 description = "MOTOR (time-to-event foundation model) pretrained with ORA\u0027s MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA\u0027s linear probe on frozen representations (probe)."
 readme = "README.md"
 authors = [{name = "Florent Pollet", email = "flo1.raymond@gmail.com"}]

@@ -3,7 +3,13 @@
 preprocess: {}
 pretrain: {}
 finetune: {}
-finetune_predict: {}
+# A key no position was matched to exactly (a second label between the same two events, which is most
+# labels of an hourly task) takes the latest position at or before its prediction time: the sources'
+# many-to-one join (featurizers.core.join_labels). A key with no earlier position is still refused.
+finetune_predict:
+  uncovered_key_policy: asof
 embeddings: {}
-probe: {}
-probe_predict: {}
+probe:
+  uncovered_key_policy: asof
+probe_predict:
+  uncovered_key_policy: asof

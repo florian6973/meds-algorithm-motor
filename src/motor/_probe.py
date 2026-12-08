@@ -840,9 +840,23 @@ def run_predict(
     keys = _keys_ns(requested_labels.select("subject_id", "prediction_time"))
     leakage = assert_no_fitting_keys(model_dir, keys.select("subject_id", "prediction_time_ns"))
 
+    # `asof` here is the rule `supervised_train` offers under the same name: a key no position was
+    # matched to exactly is scored from the latest position of its subject at or before its
+    # prediction time. Without it a probe fitted with `asof` would be evaluated under a stricter rule
+    # than it was fitted under, and the gap is not small: an hourly task has many prediction times
+    # between two events, and only one of them is matched exactly.
+    asof = settings.uncovered_key_policy == "asof"
     covered_keys, matrix, uncovered = emb.select_representations(
-        index, features, keys.select("subject_id", "prediction_time_ns", "prediction_time")
+        index,
+        features,
+        keys.select("subject_id", "prediction_time_ns", "prediction_time"),
+        fallback="asof" if asof else "none",
     )
+    exact = keys.join(
+        index.select("subject_id", "prediction_time_ns").unique(),
+        on=["subject_id", "prediction_time_ns"],
+        how="semi",
+    ).height
     probabilities = apply_probe(matrix, coefficients, intercept)
     covered = covered_keys.with_columns(pl.Series("probability", probabilities, dtype=pl.Float64))
 
@@ -892,6 +906,8 @@ def run_predict(
         "scored_positions": int(raw.height),
         "feature_dim": int(features.shape[1]),
         "position_rule": inference_metadata.get("position_rule"),
+        "exactly_matched_keys": int(exact),
+        "asof_rescued_keys": int(covered.height - exact) if asof else 0,
         "raw_positions_file": RAW_PREDICTIONS_FILE,
         "gpu": backend.gpu_measurements("cpu"),
     }

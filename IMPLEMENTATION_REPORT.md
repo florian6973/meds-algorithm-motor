@@ -43,7 +43,7 @@
 | Probe `max_iter` | `linear_probe.py` (default 100); ORA's few-shot path (500) | Keep 100, which does not converge on MOTOR features, or raise it | 1000, with convergence required and recorded. Provisional | Non-convergence measured in meds-model-motor-lp | `ProbeSettings.max_iter`; deviation 6 |
 | Ontology | `prepare.py` (pruned Athena hierarchy, which needs an operator download) | Athena (licence-gated download), or flat | Flat: `get_all_parents(code) == {code}`. Vocabulary coverage is measured and recorded. Provisional | Inherited; still open in the earlier ports (#14) | `_ontology.py`, `preprocess.ontology`; deviation 4 |
 | MOTOR task family filter | `MOTOR_SurvivalCalculator` (filter commented out at `5adf7c6`) | Apply the filter, or follow the pinned build | Follow the build (no filter). `preprocess.motor_exclude_code_families` restores it. Resolved from source | Source | `_backend.reconcile_survival_family_filter`; deviation 3 |
-| Requested keys the model cannot place | `dedup.py` (drops them and prints the count); `linear_probe.py` (drops them) | Drop (changes the evaluation index), refuse, or fill | Refuse by default (`uncovered_key_policy=error`). `train_prevalence` fills them and counts them. The probe's training step may use `drop`. Provisional | The contract requires one prediction per requested key | `motor._write_predictions`; deviation 5 |
+| Requested keys the model cannot place | `dedup.py` (drops them and prints the count); `linear_probe.py` (drops them) | Drop (changes the evaluation index), refuse, or fill | Refuse by default (`uncovered_key_policy=error`). `asof` (every step; set in both MEDS-DEV presets since 0.1.1) applies the sources' many-to-one join and refuses what it cannot reach. `train_prevalence` fills them and counts them. The probe's training step may use `drop`. Provisional | The contract requires one prediction per requested key | `motor._write_predictions`; deviation 5 |
 | Label time arithmetic | `task_local.py` (float `total_seconds()`) | Float (wrong by up to 240 ns on 97% of realistic timestamps), or integer | Integer nanoseconds. Resolved (a correction) | Measured in meds-model-motor-ft | `_data.epoch_nanoseconds`; `test_label_times.py` |
 | Reproducibility for a fixed seed | ORA `convert_dataset`, `pretrain.py` | Accept run-to-run variation, or make CPU runs bit-reproducible | Seed the model's initialisation, order windows deterministically, and seed label subsampling per subject. Resolved: what is computed does not change | Required by the conformance label-blind rerun | `_backend.run_pretrain`, `_ora/models/processor.py`; deviation 8 |
 | `demo=true` settings | The earlier ports' `DEMO_OVERRIDES` | Smoke-test speed, or realism | `presets/demo_True.yaml`, a smoke test and never a result. Routine default | Earlier ports | `presets/demo_True.yaml` |
@@ -148,6 +148,9 @@
 4. Ontology: flat, instead of `prepare.py`'s pruned Athena hierarchy.
 5. When the model cannot place a requested key (no position at or before its prediction time), the step refuses
    by default instead of dropping the key. Filling with the training prevalence is opt-in and counted.
+   Since 0.1.1 the MEDS-DEV presets set `asof` at every step: a key with no exact position takes the latest
+   position at or before its prediction time, the sources' own join. Without it, the full CDSL run refused
+   every task that had two labels in one event gap, and the two hourly tasks almost entirely.
 6. The probe's `max_iter` is 1000 instead of scikit-learn's 100; convergence is required and recorded.
 7. Label times are computed in integer nanoseconds, not through `total_seconds()`.
 8. Reproducibility changes, with the same estimator; a fixed seed now gives bit-identical CPU results:

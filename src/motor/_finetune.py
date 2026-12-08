@@ -976,6 +976,25 @@ def load_supervised_model(model_dir: Path, task):
 # ------------------------------------------------------------------------------------- predict
 
 
+def _asof_rescue(raw, covered, uncovered):
+    """Score uncovered keys by the source's many-to-one rule, as ``probe_predict`` does.
+
+    Each key takes the probability of its subject's latest position at or before its prediction time,
+    with ``asof_fallback``'s tie-break and its assertion that nothing is borrowed from after the key.
+    Returns ``(covered, uncovered)``; what is still uncovered had no earlier position.
+    """
+    import polars as pl
+
+    from . import _embeddings as emb
+
+    rescued = emb.asof_fallback(raw, uncovered.with_columns(pl.col("subject_id").cast(pl.Int64)))
+    borrowed = rescued.filter(pl.col("row_order").is_not_null()).join(
+        raw.select("row_order", "probability"), on="row_order", how="left"
+    )
+    covered = pl.concat([covered, borrowed.select(covered.columns)], how="vertical_relaxed")
+    return covered, rescued.filter(pl.col("row_order").is_null()).select(uncovered.columns)
+
+
 def run_predict(
     *,
     model_dir: Path,
@@ -1086,9 +1105,11 @@ def run_predict(
         how="left",
     )
     covered = predicted.filter(pl.col("probability").is_not_null())
-    uncovered = predicted.filter(pl.col("probability").is_null()).select(
-        "subject_id", "prediction_time"
-    )
+    uncovered = predicted.filter(pl.col("probability").is_null()).drop("probability")
+    exact = covered.height
+    if settings.uncovered_key_policy == "asof" and uncovered.height:
+        covered, uncovered = _asof_rescue(raw, covered, uncovered)
+    uncovered = uncovered.select("subject_id", "prediction_time")
     summary = {
         "runtime": backend.runtime_info(),
         "batches": batch_report,
@@ -1102,5 +1123,7 @@ def run_predict(
         "meds_reader_dir": str(reader_dir.resolve()),
         "tokenizer_digest": tokenizer_digest,
         "raw_positions_file": RAW_PREDICTIONS_FILE,
+        "exactly_matched_keys": int(exact),
+        "asof_rescued_keys": int(covered.height - exact),
     }
     return covered, uncovered, summary
