@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.1 (unreleased)
+
+- `predict_probe` and `predict_finetune` accept `uncovered_key_policy=asof`, the rule `train_probe` already
+  offered: a key no position was matched to exactly takes the latest position of its subject at or before
+  its prediction time (the sources' many-to-one join), and a key with no earlier position is still refused.
+  The summaries record `exactly_matched_keys` and `asof_rescued_keys`.
+- The MEDS-DEV presets (`demo_True`, `demo_False`) set `asof` for `probe`, `probe_predict` and
+  `finetune_predict`. On a full dataset, `error` refused every task with two labels between the same pair
+  of events, and the hourly tasks almost entirely.
+- The predict-time refusal no longer prints example subject IDs and prediction times; the keys are in
+  `uncovered_keys.arrow` in the step's output.
+
 ## 0.1.0 (unreleased)
 
 First release on the meds-algorithm 0.4.0a7 typed API.

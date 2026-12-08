@@ -74,10 +74,13 @@ Scientific guards kept from the ports:
 - `finetune.require_plateau` / `finetune_predict.allow_unplateaued`: a finetune whose tuning loss
   never plateaued is refused at predict time unless explicitly allowed (recorded in the summary).
 - `probe.require_convergence` / `probe_predict.allow_unconverged`: the same for the probe's solver.
-- `*.uncovered_key_policy`: a requested key that no model position covers (its prediction time is
-  before the subject's first in-vocabulary event) is an error by default. `train_prevalence` fills it
-  with the training prevalence; the probe's training step may `drop` or use `asof` instead. Counts are
-  always recorded.
+- `*.uncovered_key_policy`: a requested key that no model position was matched to is an error by
+  default. This happens to a second label between the same two events (one position per gap), which is
+  most labels of an hourly task, and to a label before the subject's first in-vocabulary event. `asof`
+  (every step, and what the MEDS-DEV presets use) scores the key from the latest position at or before
+  its prediction time, the sources' many-to-one join, and still refuses a key with no earlier position.
+  `train_prevalence` (predict steps) fills it with the training prevalence; `drop` (the probe's training
+  step) leaves it out of the fit. Counts are always recorded.
 - Duplicate representations of one key are resolved by `_dedup` (most history wins) and cross-checked
   against the source's as-of rule; the disagreement is reported.
 

@@ -181,12 +181,18 @@ class FinetuneSettings:
         _check_device(self.device, allow_auto=True)
 
 
+#: What predict may do with a requested key that no position was matched to exactly.
+_PREDICT_UNCOVERED_POLICIES = ("error", "asof", "train_prevalence")
+
+
 @dataclass(frozen=True)
 class FinetunePredictSettings:
     """Apply the finetuned model to the requested evaluation index."""
 
-    #: ``error`` refuses keys with no position; ``train_prevalence`` fills them; ``declared_exclusion``
-    #: is not offered here because the contract requires one prediction per requested key.
+    #: ``error`` refuses keys with no position; ``asof`` scores each with the latest position at or
+    #: before its prediction time (the source's many-to-one rule) and refuses what is left;
+    #: ``train_prevalence`` fills them; ``declared_exclusion`` is not offered here because the
+    #: contract requires one prediction per requested key.
     uncovered_key_policy: str = "error"
     decision_threshold: float = 0.5
     tokens_per_batch: int = 65536
@@ -201,8 +207,8 @@ class FinetunePredictSettings:
     check_dedup_against_source_rule: bool = True
 
     def validate(self) -> None:
-        if self.uncovered_key_policy not in ("error", "train_prevalence"):
-            raise ValueError("finetune_predict.uncovered_key_policy must be 'error' or 'train_prevalence'")
+        if self.uncovered_key_policy not in _PREDICT_UNCOVERED_POLICIES:
+            raise ValueError("finetune_predict.uncovered_key_policy must be 'error', 'asof' or 'train_prevalence'")
         _check_device(self.device, allow_auto=True)
 
 
@@ -263,13 +269,14 @@ class ProbeSettings:
 class ProbePredictSettings:
     """Apply the fitted probe to the requested evaluation index."""
 
+    #: As ``FinetunePredictSettings.uncovered_key_policy``.
     uncovered_key_policy: str = "error"
     decision_threshold: float = 0.5
     allow_unconverged: bool = False
 
     def validate(self) -> None:
-        if self.uncovered_key_policy not in ("error", "train_prevalence"):
-            raise ValueError("probe_predict.uncovered_key_policy must be 'error' or 'train_prevalence'")
+        if self.uncovered_key_policy not in _PREDICT_UNCOVERED_POLICIES:
+            raise ValueError("probe_predict.uncovered_key_policy must be 'error', 'asof' or 'train_prevalence'")
 
 
 @dataclass(frozen=True)

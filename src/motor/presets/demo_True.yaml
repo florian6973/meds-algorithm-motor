@@ -43,6 +43,8 @@ finetune:
   amp: false
   device: auto
 finetune_predict:
+  # As in demo_False: the sources' as-of rule for keys with no exact position.
+  uncovered_key_policy: asof
   tokens_per_batch: 2048
   min_subjects_per_batch: 1
   num_proc: 1
@@ -57,5 +59,8 @@ embeddings:
   amp: false
   device: auto
 # The probe is a convex estimator solved to optimality: no demo change, convergence stays required.
-probe: {}
-probe_predict: {}
+# Uncovered keys follow the sources' as-of rule, as in demo_False.
+probe:
+  uncovered_key_policy: asof
+probe_predict:
+  uncovered_key_policy: asof

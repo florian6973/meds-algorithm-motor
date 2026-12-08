@@ -363,7 +363,10 @@ def test_the_demo_does_not_relax_the_convergence_gate():
     cannot plateau meaningfully. Convergence means the same thing at every scale, so it stays on --
     and that difference is the point of a convex readout, not an oversight."""
     assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe.require_convergence is True
-    assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe == cfg.ProbeSettings()
+    # The only change from the defaults is the sources' as-of rule for uncovered keys, as in demo_False.
+    assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe == cfg.ProbeSettings(
+        uncovered_key_policy="asof"
+    )
 
 
 def test_production_defaults_gate_on_convergence_at_both_ends():

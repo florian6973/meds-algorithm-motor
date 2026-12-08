@@ -94,14 +94,18 @@ def _write_predictions(
     """Exactly one row per requested key, joined on the key (never by row order)."""
     import polars as pl
 
-    if uncovered.height and policy == "error":
-        examples = uncovered.head(5).select(*KEYS).to_dicts()
+    if uncovered.height and policy in ("error", "asof"):
         uncovered.select(*KEYS).write_ipc(Path(directory) / UNCOVERED_FILE)
+        # `asof` refuses its remainder, as it does in train_probe: a key whose subject has no
+        # position at or before it has nothing to borrow, and scoring it anyway would be a fill.
+        applied = " even after the as-of fallback" if policy == "asof" else ""
         raise RuntimeError(
-            f"{stage}: {uncovered.height} of {requested.height} requested keys received no prediction "
-            f"(first: {examples}). A key goes unpredicted when no batch window placed a position at or "
-            "before its prediction time. Set uncovered_key_policy=train_prevalence to fill them with "
-            "the training prevalence; the count is recorded."
+            f"{stage}: {uncovered.height} of {requested.height} requested keys received no "
+            f"prediction{applied} (listed in {UNCOVERED_FILE}). A key goes unpredicted when no batch "
+            "window placed a position at its prediction time. uncovered_key_policy=asof scores it "
+            "from the latest position at or before that time (the source's rule); "
+            "uncovered_key_policy=train_prevalence fills it with the training prevalence. Counts are "
+            "recorded either way."
         )
     scored = covered.select(
         pl.col("subject_id").cast(pl.Int64),
