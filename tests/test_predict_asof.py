@@ -193,3 +193,66 @@ def test_the_meds_dev_presets_apply_the_sources_asof_rule_at_every_step(preset):
     assert loaded.probe.uncovered_key_policy == "asof"
     assert loaded.probe_predict.uncovered_key_policy == "asof"
     assert loaded.finetune_predict.uncovered_key_policy == "asof"
+    assert loaded.probe.unreachable_key_policy == "drop"
+    assert loaded.probe_predict.unreachable_key_policy == "train_prevalence"
+    assert loaded.finetune_predict.unreachable_key_policy == "train_prevalence"
+
+
+# ------------------------------------------------------------------ keys asof cannot reach
+
+
+def test_training_refuses_an_unreachable_label_unless_told_to_drop_it(tmp_path):
+    subjects = list(range(40))
+    inference_dir, truth = _store(tmp_path, subjects)
+    # 0h is before every subject's only position (event at 1h): asof has nothing to borrow.
+    labels = _labels(subjects[:30], truth, (0, 2, 3))
+    empty = _labels(subjects[:0], truth, ())
+    with pytest.raises(RuntimeError, match="unreachable_key_policy=drop"):
+        probe.run_supervised_train(
+            inference_dir=inference_dir, destination=tmp_path / "refused", train_labels=labels,
+            validation_labels=empty,
+            settings=cfg.ProbeSettings(uncovered_key_policy="asof", validation_splits=(), cv_folds=2),
+        )
+    summary = probe.run_supervised_train(
+        inference_dir=inference_dir, destination=tmp_path / "probe", train_labels=labels,
+        validation_labels=empty,
+        settings=cfg.ProbeSettings(
+            uncovered_key_policy="asof", unreachable_key_policy="drop", validation_splits=(), cv_folds=2
+        ),
+    )
+    assert summary["uncovered_train_labels"] == 30
+    assert summary["unreachable_key_policy"] == "drop"
+
+
+def test_predict_fills_only_what_asof_cannot_reach_with_the_training_prevalence(tmp_path):
+    subjects = list(range(40))
+    inference_dir, truth = _store(tmp_path, subjects)
+    _fit(tmp_path, subjects[:30], truth)
+    # 0h unreachable, 2h exact, 3h rescued by asof.
+    requested = _labels(subjects[30:], truth, (0, 2, 3)).select("subject_id", "prediction_time")
+    settings = cfg.ProbePredictSettings(uncovered_key_policy="asof", unreachable_key_policy="train_prevalence")
+    covered, uncovered, summary = probe.run_predict(
+        model_dir=tmp_path / "probe", requested_labels=requested, destination=tmp_path,
+        settings=settings, inference_dir=inference_dir,
+    )
+    assert (covered.height, uncovered.height) == (20, 10)
+    prevalence = float(summary["train_prevalence"])
+    coverage = _write_predictions(
+        tmp_path, requested, covered, uncovered, policy="asof", fallback=prevalence,
+        threshold=0.5, stage="predict_probe", unreachable="train_prevalence",
+    )
+    assert coverage["filled_keys"] == 10 and coverage["unreachable_key_policy"] == "train_prevalence"
+    written = pl.read_parquet(tmp_path / "predictions.parquet")
+    assert written.height == requested.height
+    at = written.with_columns(pl.col("prediction_time").dt.hour().alias("h"))
+    np.testing.assert_allclose(at.filter(pl.col("h") == 0)["predicted_boolean_probability"].to_numpy(), prevalence)
+    assert not np.allclose(at.filter(pl.col("h") == 3)["predicted_boolean_probability"].to_numpy(), prevalence)
+
+
+@pytest.mark.parametrize(
+    "settings, bad",
+    [(cfg.ProbeSettings, "train_prevalence"), (cfg.ProbePredictSettings, "drop"), (cfg.FinetunePredictSettings, "drop")],
+)
+def test_each_step_offers_only_its_own_unreachable_handling(settings, bad):
+    with pytest.raises(ValueError, match="unreachable_key_policy"):
+        settings(unreachable_key_policy=bad).validate()

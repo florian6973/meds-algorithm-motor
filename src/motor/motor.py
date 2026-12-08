@@ -89,12 +89,23 @@ def _requested(index) -> Any:
 
 
 def _write_predictions(
-    directory: Path, requested, covered, uncovered, *, policy: str, fallback: float, threshold: float, stage: str
+    directory: Path,
+    requested,
+    covered,
+    uncovered,
+    *,
+    policy: str,
+    fallback: float,
+    threshold: float,
+    stage: str,
+    unreachable: str = "error",
 ) -> dict[str, Any]:
     """Exactly one row per requested key, joined on the key (never by row order)."""
     import polars as pl
 
-    if uncovered.height and policy in ("error", "asof"):
+    # Under `asof`, what is still uncovered had no position at or before it; `unreachable` decides
+    # whether that refuses or is filled with the training prevalence like `train_prevalence` does.
+    if uncovered.height and (policy == "error" or (policy == "asof" and unreachable != "train_prevalence")):
         uncovered.select(*KEYS).write_ipc(Path(directory) / UNCOVERED_FILE)
         # `asof` refuses its remainder, as it does in train_probe: a key whose subject has no
         # position at or before it has nothing to borrow, and scoring it anyway would be a fill.
@@ -104,8 +115,9 @@ def _write_predictions(
             f"prediction{applied} (listed in {UNCOVERED_FILE}). A key goes unpredicted when no batch "
             "window placed a position at its prediction time. uncovered_key_policy=asof scores it "
             "from the latest position at or before that time (the source's rule); "
-            "uncovered_key_policy=train_prevalence fills it with the training prevalence. Counts are "
-            "recorded either way."
+            "uncovered_key_policy=train_prevalence fills it with the training prevalence, and with "
+            "asof, unreachable_key_policy=train_prevalence fills only what asof cannot reach. Counts "
+            "are recorded either way."
         )
     scored = covered.select(
         pl.col("subject_id").cast(pl.Int64),
@@ -128,6 +140,7 @@ def _write_predictions(
         "uncovered_keys": uncovered.height,
         "filled_keys": int(filled),
         "uncovered_key_policy": policy,
+        "unreachable_key_policy": unreachable,
         "fill_value": float(fallback) if filled else None,
         "decision_threshold": threshold,
     }
@@ -241,6 +254,7 @@ class MOTOR(FinetuneAlgorithm, ProbeAlgorithm):
             fallback=float(summary["train_prevalence"]),
             threshold=settings.decision_threshold,
             stage="predict_finetune",
+            unreachable=settings.unreachable_key_policy,
         )
         summary["allow_unplateaued"] = settings.allow_unplateaued
         _summarize(out, "predict_finetune", summary)
@@ -303,6 +317,7 @@ class MOTOR(FinetuneAlgorithm, ProbeAlgorithm):
             fallback=float(summary["train_prevalence"]),
             threshold=settings.decision_threshold,
             stage="predict_probe",
+            unreachable=settings.unreachable_key_policy,
         )
         summary["allow_unconverged"] = settings.allow_unconverged
         _summarize(out, "predict_probe", summary)

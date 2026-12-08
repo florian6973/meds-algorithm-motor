@@ -416,7 +416,7 @@ def apply_probe(features, coefficients, intercept: float):
 # ------------------------------------------------------------------------------ supervised_train
 
 
-def _gather(inference_dir: Path, labels, *, policy: str, stage: str):
+def _gather(inference_dir: Path, labels, *, policy: str, stage: str, unreachable: str = "error"):
     """Representations for a label set, or a refusal naming the keys that have none.
 
     ``boolean_value`` rides along on the key frame and is read back off ``covered``, which is the
@@ -441,7 +441,9 @@ def _gather(inference_dir: Path, labels, *, policy: str, stage: str):
     # under a name that reads like a fix -- caught by
     # test_the_asof_policy_still_cannot_invent_a_representation, which failed until this said
     # `in ("error", "asof")`.
-    if uncovered.height and policy in ("error", "asof"):
+    # `unreachable=drop` is that drop made explicit and recorded: the source's own handling
+    # (`linear_probe.py` drops what its join cannot place), opted into by name.
+    if uncovered.height and (policy == "error" or (policy == "asof" and unreachable != "drop")):
         applied = " even after the as-of fallback" if policy == "asof" else ""
         raise RuntimeError(
             f"{stage}: {uncovered.height} of {keys.height} labels received no representation from "
@@ -458,7 +460,8 @@ def _gather(inference_dir: Path, labels, *, policy: str, stage: str):
             "  uncovered_key_policy=drop  fits on the covered rows and records exactly which were "
             "left out.\n"
             "`asof` cannot help a subject with no representation at all -- there is nothing earlier "
-            "to borrow -- and refuses rather than degrading into a silent drop."
+            "to borrow -- and refuses rather than degrading into a silent drop; add "
+            "unreachable_key_policy=drop to leave those out of the fit, recorded."
         )
     if uncovered.height and policy not in ("drop", "asof"):
         raise ValueError(
@@ -497,10 +500,18 @@ def run_supervised_train(
         )
 
     train_keys, train_matrix, train_truth, train_uncovered, metadata = _gather(
-        inference_dir, train_labels, policy=settings.uncovered_key_policy, stage="train"
+        inference_dir,
+        train_labels,
+        policy=settings.uncovered_key_policy,
+        stage="train",
+        unreachable=settings.unreachable_key_policy,
     )
     validation_keys, validation_matrix, validation_truth, validation_uncovered, _ = _gather(
-        inference_dir, validation_labels, policy=settings.uncovered_key_policy, stage="validation"
+        inference_dir,
+        validation_labels,
+        policy=settings.uncovered_key_policy,
+        stage="validation",
+        unreachable=settings.unreachable_key_policy,
     )
     if train_matrix.shape[0] == 0:
         raise RuntimeError("no training label had a representation; there is nothing to fit")
@@ -605,6 +616,7 @@ def run_supervised_train(
         "covered_train_labels": int(train_keys.height),
         "uncovered_train_labels": int(train_uncovered.height),
         "uncovered_key_policy": settings.uncovered_key_policy,
+        "unreachable_key_policy": settings.unreachable_key_policy,
     }
     probe_metadata = {
         **coverage,
