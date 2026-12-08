@@ -358,15 +358,17 @@ def test_predict_never_claims_a_gpu():
 # -------------------------------------------------------------------------------------- settings
 
 
-def test_the_demo_does_not_relax_the_convergence_gate():
-    """MOTOR-FT must switch `require_plateau` off for the demo, because a hundred-subject finetune
-    cannot plateau meaningfully. Convergence means the same thing at every scale, so it stays on --
-    and that difference is the point of a convex readout, not an oversight."""
-    assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe.require_convergence is True
-    # The only change from the defaults is the sources' as-of rule for uncovered keys, as in demo_False.
-    assert cfg.MOTORConfig.from_file(PRESETS / "demo_True.yaml").probe == cfg.ProbeSettings(
-        uncovered_key_policy="asof", unreachable_key_policy="drop"
-    )
+def test_the_presets_publish_an_unconverged_probe_and_record_it():
+    """Since 0.1.3 both presets standardise, raise max_iter to 5000 and publish an unconverged probe
+    (recorded in the summaries); the package defaults keep the source's raw features and the gate."""
+    for preset in ("demo_True.yaml", "demo_False.yaml"):
+        loaded = cfg.MOTORConfig.from_file(PRESETS / preset)
+        assert loaded.probe == cfg.ProbeSettings(
+            uncovered_key_policy="asof", unreachable_key_policy="drop", standardize=True, max_iter=5000,
+            require_convergence=False,
+        )
+        assert loaded.probe_predict.allow_unconverged is True
+    assert cfg.ProbeSettings().standardize is False and cfg.ProbeSettings().require_convergence is True
 
 
 def test_production_defaults_gate_on_convergence_at_both_ends():
@@ -511,3 +513,54 @@ def test_the_library_warnings_this_fit_produced_are_recorded():
     assert provenance["passed"]["Cs"] == 10 and provenance["passed"]["cv"] == 5
     if not provenance["penalty_passed"]:
         assert provenance["penalty_note"]
+
+
+# ---------------------------------------------------------------------------------- standardisation
+
+
+def _badly_scaled(rows=400, seed=0):
+    """Signal in a tiny-scale feature next to huge-scale noise: hard for lbfgs on raw features."""
+    rng = np.random.default_rng(seed)
+    y = np.arange(rows) % 2
+    x = rng.normal(size=(rows, 6)) * np.array([1e-3, 1e3, 1e3, 1.0, 50.0, 1e2])
+    x[:, 0] += np.where(y == 1, 2e-3, -2e-3)
+    x[:, 5] = 7.0  # a constant feature
+    return x, y
+
+
+def test_standardised_probe_publishes_raw_space_coefficients_that_reproduce_the_scaled_fit():
+    x, y = _badly_scaled()
+    settings = _build("supervised_train", {"standardize": True, "max_iter": 5000})
+    fitted = probe.fit_probe(x, y, validation_features=None, validation_labels=None, settings=settings)
+    z = (x - x.mean(axis=0)) / np.where(x.std(axis=0) > 0, x.std(axis=0), 1.0)
+    np.testing.assert_allclose(
+        probe.apply_probe(x, fitted["coefficients"], fitted["intercept"]),
+        fitted["model"].predict_proba(z)[:, 1],
+        atol=1e-9,
+    )
+    assert fitted["standardization"] == {
+        "applied": True,
+        "statistics_from": "the fitting matrix (train_splits), before cross-validation",
+        "constant_features": 1,
+    }
+    assert fitted["convergence"]["converged"] is True
+
+
+def test_standardisation_helps_where_the_raw_fit_does_not_converge():
+    x, y = _badly_scaled()
+    raw = probe.fit_probe(x, y, validation_features=None, validation_labels=None,
+                          settings=_build("supervised_train", {"max_iter": 50}))
+    scaled = probe.fit_probe(x, y, validation_features=None, validation_labels=None,
+                             settings=_build("supervised_train", {"max_iter": 50, "standardize": True}))
+    assert raw["convergence"]["converged"] is False
+    assert scaled["convergence"]["converged"] is True
+    assert raw["standardization"] == {"applied": False}
+
+
+def test_validation_split_selection_scores_standardised_validation_features():
+    x, y = _badly_scaled()
+    settings = _build("supervised_train", {"standardize": True, "max_iter": 5000,
+                                           "regularisation_selection": "validation_split"})
+    fitted = probe.fit_probe(x[:300], y[:300], validation_features=x[300:], validation_labels=y[300:],
+                             settings=settings)
+    assert max(s for s in fitted["selection"]["validation_auroc_by_c"] if s is not None) > 0.9

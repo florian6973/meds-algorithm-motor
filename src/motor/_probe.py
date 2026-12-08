@@ -272,6 +272,17 @@ def fit_probe(features, labels, *, validation_features, validation_labels, setti
     grid = _c_grid(settings.n_cs)
     common = estimator_kwargs(settings)
     selection: dict[str, Any]
+    raw_features = features
+    standardization: dict[str, Any] = {"applied": False}
+    if getattr(settings, "standardize", False):
+        features, mean, scale, constant = _standardize(features)
+        if validation_features is not None:
+            validation_features = (np.asarray(validation_features, dtype=np.float64) - mean) / scale
+        standardization = {
+            "applied": True,
+            "statistics_from": "the fitting matrix (train_splits), before cross-validation",
+            "constant_features": constant,
+        }
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -362,7 +373,12 @@ def fit_probe(features, labels, *, validation_features, validation_labels, setti
         )
     coefficients = np.asarray(model.coef_, dtype=np.float64).reshape(-1)
     intercept = float(np.asarray(model.intercept_).reshape(-1)[0])
-    closed_form = apply_probe(features, coefficients, intercept)
+    if standardization["applied"]:
+        # sigmoid(((x - m) / s) . w + b) = sigmoid(x . (w / s) + (b - m . (w / s))): the published
+        # probe is a plain linear model on the raw representation, as without standardisation.
+        coefficients = coefficients / scale
+        intercept = float(intercept - np.dot(mean, coefficients))
+    closed_form = apply_probe(raw_features, coefficients, intercept)
     reference = model.predict_proba(features)[:, 1]
     closed_form_delta = float(np.max(np.abs(closed_form - reference))) if len(reference) else 0.0
     if closed_form_delta > CLOSED_FORM_TOLERANCE:
@@ -382,7 +398,20 @@ def fit_probe(features, labels, *, validation_features, validation_labels, setti
         "train_probabilities": closed_form,
         "estimator_provenance": estimator_provenance(settings),
         "library_warnings": other_warnings,
+        "standardization": standardization,
     }
+
+
+def _standardize(features):
+    """``(z, mean, scale, constant)``: a z-scored float64 copy; a constant feature gets scale 1 and
+    stays constant (zero), and ``constant`` counts them."""
+    import numpy as np
+
+    matrix = np.asarray(features, dtype=np.float64)
+    mean = matrix.mean(axis=0)
+    std = matrix.std(axis=0)
+    scale = np.where(std > 0, std, 1.0)
+    return (matrix - mean) / scale, mean, scale, int(np.sum(std == 0))
 
 
 def apply_probe(features, coefficients, intercept: float):
@@ -643,6 +672,7 @@ def run_supervised_train(
             "solver": settings.solver,
             "max_iter": settings.max_iter,
             "random_state": settings.random_state,
+            "standardization": fitted["standardization"],
             **fitted["estimator_provenance"],
         },
         "library_warnings": fitted["library_warnings"],

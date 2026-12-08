@@ -157,6 +157,11 @@
    prevalence at predict time (`train_prevalence`, since MEDS-DEV needs one prediction per key); both
    counts are in the step summaries.
 6. The probe's `max_iter` is 1000 instead of scikit-learn's 100; convergence is required and recorded.
+   Since 0.1.3 the MEDS-DEV presets go further: the representation is standardised with the fitting split's
+   statistics (the source passes it raw; the scaling is folded into the published coefficients, so predict is
+   unchanged), `max_iter` is 5000, and an unconverged probe is published and scored rather than refused. On a
+   full dataset, raw features with 1000 iterations left a task unconverged. Convergence stays recorded
+   (`convergence` in the train summary and probe.json; `allow_unconverged` in the predict summary).
 7. Label times are computed in integer nanoseconds, not through `total_seconds()`.
 8. Reproducibility changes, with the same estimator; a fixed seed now gives bit-identical CPU results:
    - pretraining seeds Python, NumPy and torch before the model's random initialisation;

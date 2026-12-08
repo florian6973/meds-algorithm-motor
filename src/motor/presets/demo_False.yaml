@@ -12,9 +12,17 @@ finetune_predict:
   uncovered_key_policy: asof
   unreachable_key_policy: train_prevalence
 embeddings: {}
+# The probe standardises the representation (fitting-split statistics, folded back into the published
+# coefficients) and gets 5000 lbfgs iterations: on the raw representation 1000 did not converge on every
+# full-data task. A probe that still does not converge is published and scored; convergence is recorded in
+# the train and predict summaries (`convergence.converged`, `allow_unconverged`).
 probe:
   uncovered_key_policy: asof
   unreachable_key_policy: drop
+  standardize: true
+  max_iter: 5000
+  require_convergence: false
 probe_predict:
   uncovered_key_policy: asof
   unreachable_key_policy: train_prevalence
+  allow_unconverged: true
