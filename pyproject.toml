@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "meds-algorithm-motor"
-version = "0.1.5"
+version = "0.1.6"
 description = "MOTOR (time-to-event foundation model) pretrained with ORA\u0027s MOTOR loss, then fully finetuned with a task head (finetune) or read out by ORA\u0027s linear probe on frozen representations (probe)."
 readme = "README.md"
 authors = [{name = "Florent Pollet", email = "flo1.raymond@gmail.com"}]
@@ -31,7 +31,9 @@ dependencies = [
   "scipy>=1.6",
   "pyarrow>=15",
   "polars>=1",
-  "scikit-learn>=1.4",
+  # <1.10: ORA specifies the probe by omission (LogisticRegressionCV(scoring="roc_auc")), and 1.10 moved the
+  # defaults it relies on (solver lbfgs -> auto, Cs -> alphas); tests/test_probe_unit.py checks them.
+  "scikit-learn>=1.4,<1.10",
 ]
 
 [project.optional-dependencies]

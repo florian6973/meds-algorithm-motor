@@ -564,3 +564,24 @@ def test_validation_split_selection_scores_standardised_validation_features():
     fitted = probe.fit_probe(x[:300], y[:300], validation_features=x[300:], validation_labels=y[300:],
                              settings=settings)
     assert max(s for s in fitted["selection"]["validation_auroc_by_c"] if s is not None) > 0.9
+
+
+def test_mean_cv_scores_reads_both_scikit_learn_layouts():
+    """scores_ is a {class: (folds, Cs)} dict up to 1.9 and a (folds, l1_ratios, alphas) array from 1.10; both
+    give the mean per C in Cs_ order (1.10: Cs_ == 1 / alphas_, same order, measured on 1.10.0)."""
+    from motor._probe import _mean_cv_scores
+
+    per_fold = np.array([[0.5, 0.7, 0.6], [0.7, 0.9, 0.8]])
+    expected = per_fold.mean(axis=0)
+    assert np.allclose(_mean_cv_scores({1: per_fold}), expected)
+    assert np.allclose(_mean_cv_scores(per_fold[:, None, :]), expected)
+    with pytest.raises(RuntimeError):
+        _mean_cv_scores(np.zeros((2, 3, 3)))  # several l1 ratios: not the L2 probe this port fits
+
+
+def test_scikit_learn_is_capped_below_the_release_that_moved_the_sources_defaults():
+    import tomllib
+    from pathlib import Path
+
+    deps = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]["dependencies"]
+    assert any(d.replace(" ", "").startswith("scikit-learn") and "<1.10" in d for d in deps)

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.6 (unreleased)
+
+- `scikit-learn>=1.4,<1.10`. scikit-learn 1.10 removed `LogisticRegressionCV`'s `penalty` parameter (the probe
+  failed with `KeyError: 'penalty'` in a fresh environment) and moved the defaults ORA's bare
+  `LogisticRegressionCV(scoring='roc_auc')` relies on (solver `lbfgs` to `auto`, `Cs` to `alphas`), so the
+  readout would no longer be the source's bit for bit. The probe code now also reads `penalty` and `scores_`
+  in both layouts, so a later upgrade fails the guard tests rather than the run.
+
 ## 0.1.5 (unreleased)
 
 - A mapped function that raises in a `meds_reader` worker now fails the step instead of hanging it. The worker used

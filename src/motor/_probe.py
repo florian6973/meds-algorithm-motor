@@ -173,10 +173,10 @@ def estimator_kwargs(settings) -> dict[str, Any]:
         "max_iter": settings.max_iter,
         "random_state": settings.random_state,
     }
-    penalty_default = (
-        inspect.signature(LogisticRegressionCV.__init__).parameters["penalty"].default
-    )
-    if penalty_default != "deprecated":
+    # 1.9 deprecated ``penalty`` (default 'deprecated'); 1.10 removed it (``l1_ratios=(0.0,)``, the default, is the
+    # L2 penalty). Pass it only where it is still a real parameter.
+    penalty = inspect.signature(LogisticRegressionCV.__init__).parameters.get("penalty")
+    if penalty is not None and penalty.default != "deprecated":
         kwargs["penalty"] = settings.penalty
     return kwargs
 
@@ -245,6 +245,23 @@ def convergence_report(model, refit, *, max_iter: int, warnings_seen) -> dict[st
     }
 
 
+def _mean_cv_scores(scores):
+    """Mean cross-validation score per C, in ``Cs_`` order, from either ``scores_`` layout.
+
+    Up to scikit-learn 1.9: a dict ``{class: array (n_folds, n_Cs)}``. From 1.10: an array
+    ``(n_folds, n_l1_ratios, n_alphas)``, whose last axis follows ``Cs_`` (``Cs_ == 1 / alphas_``, same
+    order; measured on 1.10.0). With the default ``l1_ratios=(0.0,)`` (L2) there is one l1 ratio.
+    """
+    import numpy as np
+
+    if isinstance(scores, dict):
+        return np.asarray(list(scores.values())[0]).mean(axis=0)
+    array = np.asarray(scores)
+    if array.ndim != 3 or array.shape[1] != 1:
+        raise RuntimeError(f"unexpected LogisticRegressionCV.scores_ shape {array.shape}")
+    return array[:, 0, :].mean(axis=0)
+
+
 def fit_probe(features, labels, *, validation_features, validation_labels, settings) -> dict[str, Any]:
     """Fit ORA's ``LogisticRegressionCV(scoring='roc_auc')`` and record how C was chosen."""
     import warnings
@@ -292,7 +309,7 @@ def fit_probe(features, labels, *, validation_features, validation_labels, setti
             )
             model.fit(features, truth)
             best_c = float(np.asarray(model.C_).ravel()[0])
-            mean_scores = np.asarray(list(model.scores_.values())[0]).mean(axis=0)
+            mean_scores = _mean_cv_scores(model.scores_)
             selection = {
                 "mode": "internal_cv",
                 "population": "train_splits only, partitioned by StratifiedKFold",
