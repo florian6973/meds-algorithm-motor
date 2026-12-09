@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from . import _watch
 from .motor import create_repository
 
 PRESETS = Path(__file__).parent / "presets"
@@ -82,7 +83,14 @@ def main() -> None:
                 parser.error(f"Empty or duplicate argument {key!r}")
             arguments[key] = _value(value)
         _configure_logging()
-        repository.run(args.command, arguments, profile=profile)
+        _watch.start(args.command)
+        try:
+            repository.run(args.command, arguments, profile=profile)
+        except BaseException as error:
+            _watch.mark(f"failed: {type(error).__name__}")
+            raise
+        finally:
+            _watch.stop()
     except (ValueError, TypeError, FileNotFoundError) as error:
         parser.error(str(error))
 

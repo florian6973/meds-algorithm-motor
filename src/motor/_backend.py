@@ -32,6 +32,7 @@ from typing import Any
 
 from . import _sources as cfg
 from . import _data as io
+from . import _watch
 from .config import PreprocessSettings, PretrainSettings
 from ._ontology import build_ontology
 
@@ -867,6 +868,7 @@ def run_preprocess(
     # carrying an all-null column, which is what a missing optional column means.
     scratch = destination / "_meds_input"
     converted_from, normalization = io.with_optional_value_columns(meds_dir, scratch)
+    _watch.mark("meds_reader conversion")
     conversion = convert_meds_reader(
         converted_from, reader_dir, settings.num_threads, settings.meds_reader_convert_timeout_seconds
     )
@@ -918,6 +920,7 @@ def run_preprocess(
         train_database = main_database.filter(internal.train_subject_ids)
         val_database = main_database.filter(internal.test_subject_ids)
 
+        _watch.mark("tokenizer fit")
         tokenizer = HierarchicalTokenizer.train(
             main_database,
             vocab_size=settings.vocab_size,
@@ -954,6 +957,7 @@ def run_preprocess(
                 f"(now {settings.num_numeric})."
             )
 
+        _watch.mark("MOTOR task fit")
         motor_task = motor._ora.models.tasks.motor.MOTOR_Task.fit_pretraining_task_info(
             main_database,
             tokenizer,
@@ -998,6 +1002,7 @@ def run_preprocess(
         processor = motor._ora.models.processor.FEMRBatchProcessor(tokenizer, motor_task)
         convert_procs = convert_num_proc(settings.num_threads)
 
+        _watch.mark(f"train batches ({convert_procs} processes)")
         train_batches = processor.convert_dataset(
             train_database,
             tokens_per_batch=settings.tokens_per_batch,
@@ -1009,6 +1014,7 @@ def run_preprocess(
         train_batch_count = len(train_batches)
         train_cache = _drop_dataset_cache(train_batches, settings.drop_batch_cache)
 
+        _watch.mark("validation batches")
         val_batches = processor.convert_dataset(
             val_database,
             tokens_per_batch=settings.tokens_per_batch,
@@ -1054,6 +1060,7 @@ def run_preprocess(
         }
 
     if settings.vocabulary_coverage_report:
+        _watch.mark("vocabulary coverage report")
         coverage = vocabulary_coverage_report(meds_dir, pretrain_ids, vocabulary_codes)
         summary["vocabulary_coverage"] = coverage
         # metadata/codes.parquet and the data shards can disagree: on the MEDS-DEV demo the table
@@ -1080,6 +1087,7 @@ def run_preprocess(
             ),
         }
     if settings.window_report:
+        _watch.mark("window report")
         summary["window"] = window_report(
             meds_dir, pretrain_ids, settings.tokens_per_batch // settings.min_subjects_per_batch
         )
@@ -1222,14 +1230,21 @@ def run_pretrain(
         early_stopping_patience=settings.early_stopping_patience,
         early_stopping_threshold=settings.early_stopping_threshold,
     )
+    class _Progress(transformers.TrainerCallback):
+        # One job-log line per evaluation (epoch, step, validation loss), so a long pretraining shows its pace.
+        def on_evaluate(self, args, state, control, metrics=None, **kwargs):
+            loss = (metrics or {}).get("eval_loss")
+            _watch.mark(f"evaluation at epoch {state.epoch or 0:.2f}, step {state.global_step}, eval_loss {loss}")
+
     trainer = transformers.Trainer(
         model=model,
         data_collator=processor.collate,
         train_dataset=train_batches,
         eval_dataset=val_batches,
         args=training_args,
-        callbacks=[early_stopping],
+        callbacks=[early_stopping, _Progress()],
     )
+    _watch.mark(f"training ({len(train_batches)} train batches)")
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     result = trainer.train()
