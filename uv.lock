@@ -566,7 +566,7 @@ orchestration = [
 
 [[package]]
 name = "meds-algorithm-motor"
-version = "0.1.5"
+version = "0.1.6"
 source = { editable = "." }
 dependencies = [
     { name = "accelerate" },
@@ -613,7 +613,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=15" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "safetensors", specifier = ">=0.4.5" },
-    { name = "scikit-learn", specifier = ">=1.4" },
+    { name = "scikit-learn", specifier = ">=1.4,<1.10" },
     { name = "scipy", specifier = ">=1.6" },
     { name = "torch", specifier = "==2.6.0" },
     { name = "tqdm", specifier = ">=4.60" },
