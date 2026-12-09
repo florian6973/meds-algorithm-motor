@@ -249,10 +249,11 @@ def build_batches(
     if cached is not None and cached.is_dir():
         batches = datasets.Dataset.load_from_disk(str(cached))
         source = f"cache:{cached}"
+        without_birth = None
     else:
         convert_procs = backend.convert_num_proc(num_proc)
         with backend.subject_database(reader_dir, num_proc) as database:
-            filtered = database.filter(sorted({int(label["subject_id"]) for label in labels}))
+            filtered, without_birth = backend.labelled_subjects(database, labels)
             batches = processor.convert_dataset(
                 filtered,
                 tokens_per_batch=tokens_per_batch,
@@ -268,6 +269,7 @@ def build_batches(
         "name": name,
         "requested_labels": int(labels_frame.height),
         "subjects": len({int(label["subject_id"]) for label in labels}),
+        "subjects_without_birth_left_out": without_birth,
         "batches": len(batches),
         "tokens_per_batch": tokens_per_batch,
         "min_subjects_per_batch": min_subjects_per_batch,

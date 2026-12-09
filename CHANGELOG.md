@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.5 (unreleased)
+
+- A mapped function that raises in a `meds_reader` worker now fails the step instead of hanging it. The worker used
+  to die without returning a result, and the parent waited on its queue forever (Zigong `preprocess_data`: 17 h 45,
+  then 3 h, in `HierarchicalTokenizer.train`). The error names the exception type and code locations; its message
+  is withheld, as ORA's can embed events.
+- Subjects without a `MEDS_BIRTH` event, which ORA cannot process (`get_subject_birthdate` raises), are left out
+  of pretraining and of embedding and fine-tuning batches instead of failing the step. Their labels get no
+  representation and follow `unreachable_key_policy`. Counts are in the preprocessing summary
+  (`pretrain_subjects_without_birth_left_out`, `held_out_subjects_without_birth`) and the batch reports
+  (`subjects_without_birth_left_out`). On Zigong this is about 2 of 2,790 subjects.
+
 ## 0.1.4 (unreleased)
 
 - Stage markers and periodic stack dumps in the job log (`motor._watch`). MEDS-DEV captures a step's output and
