@@ -33,6 +33,7 @@ from typing import Any
 from . import _sources as cfg
 from . import _data as io
 from . import _watch
+from . import _workers
 from .config import PreprocessSettings, PretrainSettings
 from ._ontology import build_ontology
 
@@ -661,8 +662,22 @@ def _drop_dataset_cache(dataset, enabled: bool) -> dict[str, Any]:
 def subject_database(path: Path | str, num_threads: int):
     import meds_reader
 
+    # A mapped function that raises must fail the step, not hang it (see _workers).
+    _workers.guard_meds_reader()
     with meds_reader.SubjectDatabase(str(path), num_threads=num_threads) as database:
         yield database
+
+
+def labelled_subjects(database, labels) -> tuple[Any, int]:
+    """The database restricted to the labels' subjects that ORA can process, and how many were left out.
+
+    ORA needs each subject's birth date (``_workers.subjects_with_birth``). A labelled subject without one gets no
+    representation, so its labels are uncovered and follow ``unreachable_key_policy`` (dropped from a probe's fit,
+    predicted at the training prevalence), instead of failing the whole step.
+    """
+    requested = database.filter(sorted({int(label["subject_id"]) for label in labels}))
+    usable = sorted(_workers.subjects_with_birth(requested))
+    return database.filter(usable), len(requested) - len(usable)
 
 
 def window_report(meds_dir: Path, subject_ids, max_length: int) -> dict[str, Any]:
@@ -893,6 +908,8 @@ def run_preprocess(
     with subject_database(reader_dir, settings.num_threads) as database:
         preconditions = assert_ora_preconditions(database)
         present = {int(subject_id) for subject_id in database}
+        # ORA cannot process a subject without a MEDS_BIRTH event (see _workers); leave them out of pretraining.
+        with_birth = _workers.subjects_with_birth(database)
         splits = io.read_subject_splits(reader_dir)
         unknown = sorted(set(splits) - {"train", "tuning", "held_out"})
         pretrain_ids = sorted(
@@ -901,6 +918,8 @@ def run_preprocess(
             for subject_id in splits.get(split, [])
             if subject_id in present
         )
+        pretrain_without_birth = sum(1 for subject_id in pretrain_ids if subject_id not in with_birth)
+        pretrain_ids = [subject_id for subject_id in pretrain_ids if subject_id in with_birth]
         held_out_ids = sorted(
             subject_id for subject_id in splits.get("held_out", []) if subject_id in present
         )
@@ -1037,6 +1056,8 @@ def run_preprocess(
                 "pretrain_subjects": len(pretrain_ids),
                 "held_out_subjects": len(held_out_ids),
                 "internal_val_subjects": len(internal.test_subject_ids),
+                "pretrain_subjects_without_birth_left_out": pretrain_without_birth,
+                "held_out_subjects_without_birth": sum(1 for s in held_out_ids if s not in with_birth),
                 "unexpected_split_names": unknown,
             },
             "tokenizer": {**_tokenizer_report(tokenizer, settings), "time_statistics": time_statistics},
