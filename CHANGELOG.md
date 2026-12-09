@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.4 (unreleased)
+
+- Stage markers and periodic stack dumps in the job log (`motor._watch`). MEDS-DEV captures a step's output and
+  prints it only when the step fails with an error, so a step killed at its time limit or hung left no trace of
+  where it was (Zigong `preprocess_data`: 17 h 45, nothing logged). Each step now appends `[motor]` lines (step
+  start and end, preprocessing stages, one line per pretraining evaluation) to the nearest ancestor's stderr when
+  that is a regular file (the SLURM job log), and dumps the Python stack of every thread there every
+  `MOTOR_STACK_DUMP_SECONDS` (default 1800; 0 disables). Only stage names, timings, losses and code locations are
+  written. `MOTOR_DIAGNOSTIC_LOG` names the file; `MOTOR_DIAGNOSTICS=0` turns it off.
+
 ## 0.1.3 (unreleased)
 
 - `probe.standardize` (default off, as in the source): z-score each representation feature with the fitting
