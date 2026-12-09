@@ -40,15 +40,16 @@ def _regular_file(path: str) -> bool:
 
 
 def _ancestor_log(max_depth: int = 12) -> str | None:
-    """The stderr target of this process or its nearest ancestor, if that is a regular file (Linux /proc only)."""
+    """``/proc/<pid>/fd/2`` of this process or its nearest ancestor whose stderr is a regular file (Linux only).
+
+    The /proc link, not the file's path: inside a container the job log's path is usually not mounted, but opening
+    the link reopens the same file.
+    """
     pid = os.getpid()
     for _ in range(max_depth):
-        try:
-            target = os.readlink(f"/proc/{pid}/fd/2")
-        except OSError:
-            return None
-        if target.startswith("/") and _regular_file(target):
-            return target
+        link = f"/proc/{pid}/fd/2"
+        if _regular_file(link):
+            return link
         try:
             with open(f"/proc/{pid}/stat") as handle:
                 # The command name (field 2) is parenthesised and may contain spaces: split after it.
