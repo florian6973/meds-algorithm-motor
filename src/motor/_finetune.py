@@ -212,20 +212,20 @@ def load_finetune_model(model_path: Path, task, *, num_classes: int = 2):
 
 
 def requested_label_keys(labels) -> set[tuple[int, int]]:
-    """The ``(subject_id, prediction_time_ns)`` pairs asked for.
+    """The ``(subject_id, prediction_time_us)`` pairs asked for.
 
     Separate from :func:`covered_label_keys` so the two can be tested against each other. They must
     key identically or every label reads as uncovered -- and the units are the trap: ``ora_task``
-    stores ``_epoch_nanoseconds(label["prediction_time"])``, so this must use the same function
+    stores ``_epoch_microseconds(label["prediction_time"])``, so this must use the same function
     rather than any other integer rendering of a timestamp.
     """
     return {
-        (int(label["subject_id"]), io.epoch_nanoseconds(label["prediction_time"])) for label in labels
+        (int(label["subject_id"]), io.epoch_microseconds(label["prediction_time"])) for label in labels
     }
 
 
 def covered_label_keys(batches) -> set[tuple[int, int]]:
-    """The ``(subject_id, prediction_time_ns)`` pairs that actually reached a batch.
+    """The ``(subject_id, prediction_time_us)`` pairs that actually reached a batch.
 
     A label is *requested* when it is in the labels frame and *covered* when some emitted position
     was matched to it. The two can differ, and until this existed nothing here counted the gap:
@@ -1078,20 +1078,20 @@ def run_predict(
     raw = pl.DataFrame(
         {
             "subject_id": pl.Series(scored["subject_ids"], dtype=pl.Int64),
-            "prediction_time_ns": pl.Series(scored["prediction_times"], dtype=pl.Int64),
-            "event_time_ns": pl.Series(scored["event_times"], dtype=pl.Int64),
+            "prediction_time_us": pl.Series(scored["prediction_times"], dtype=pl.Int64),
+            "event_time_us": pl.Series(scored["event_times"], dtype=pl.Int64),
             "probability": pl.Series(scored["probabilities"], dtype=pl.Float64),
             "context_positions": pl.Series(scored["context_positions"], dtype=pl.Int64),
         }
     ).with_row_index("row_order").with_columns(pl.col("row_order").cast(pl.Int64))
 
-    requested_ns = keys.with_columns(
-        pl.col("prediction_time").cast(pl.Datetime("ns")).cast(pl.Int64).alias("prediction_time_ns")
+    requested_us = keys.with_columns(
+        pl.col("prediction_time").cast(pl.Datetime("us")).cast(pl.Int64).alias("prediction_time_us")
     )
     selected = dedup_module.select_best(raw)
     duplicates = dedup_module.duplicate_report(raw)
     agreement = (
-        dedup_module.compare_with_source_rule(raw, requested_ns, selected)
+        dedup_module.compare_with_source_rule(raw, requested_us, selected)
         if settings.check_dedup_against_source_rule
         else {"skipped": True}
     )
@@ -1101,9 +1101,9 @@ def run_predict(
     # once a key has one probability, nothing downstream can show that it had three.
     raw.write_ipc(Path(destination) / RAW_PREDICTIONS_FILE)
 
-    predicted = requested_ns.join(
-        selected.select("subject_id", "prediction_time_ns", "probability"),
-        on=["subject_id", "prediction_time_ns"],
+    predicted = requested_us.join(
+        selected.select("subject_id", "prediction_time_us", "probability"),
+        on=["subject_id", "prediction_time_us"],
         how="left",
     )
     covered = predicted.filter(pl.col("probability").is_not_null())
