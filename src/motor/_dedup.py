@@ -44,8 +44,8 @@ from typing import Any
 #: and ``SELECTION_ORDER`` byte-identical to MOTOR-FT's and lists this difference explicitly.
 RAW_COLUMNS = (
     "subject_id",
-    "prediction_time_ns",
-    "event_time_ns",
+    "prediction_time_us",
+    "event_time_us",
     "context_positions",
     "row_order",
 )
@@ -54,7 +54,7 @@ RAW_COLUMNS = (
 VALUE_COLUMN = "probability"
 
 #: Descending preference among duplicates of one label.
-SELECTION_ORDER = ("context_positions", "event_time_ns", "row_order")
+SELECTION_ORDER = ("context_positions", "event_time_us", "row_order")
 
 
 def _pl():
@@ -64,14 +64,14 @@ def _pl():
 
 
 def select_best(raw):
-    """One row per ``(subject_id, prediction_time_ns)``, preferring the most-conditioned window."""
+    """One row per ``(subject_id, prediction_time_us)``, preferring the most-conditioned window."""
     pl = _pl()
     missing = [column for column in RAW_COLUMNS if column not in raw.columns]
     if missing:
         raise ValueError(f"raw predictions are missing {missing}; got {raw.columns}")
     return (
-        raw.sort(["subject_id", "prediction_time_ns", *SELECTION_ORDER])
-        .group_by(["subject_id", "prediction_time_ns"], maintain_order=True)
+        raw.sort(["subject_id", "prediction_time_us", *SELECTION_ORDER])
+        .group_by(["subject_id", "prediction_time_us"], maintain_order=True)
         .last()
     )
 
@@ -81,16 +81,16 @@ def duplicate_report(raw) -> dict[str, Any]:
     pl = _pl()
     if raw.height == 0:
         return {"raw_rows": 0, "distinct_keys": 0, "duplicated_keys": 0, "max_copies": 0}
-    counts = raw.group_by(["subject_id", "prediction_time_ns"]).len()
+    counts = raw.group_by(["subject_id", "prediction_time_us"]).len()
     duplicated = counts.filter(pl.col("len") > 1)
     spread = None
     if duplicated.height and VALUE_COLUMN in raw.columns:
         joined = raw.join(
-            duplicated.select("subject_id", "prediction_time_ns"),
-            on=["subject_id", "prediction_time_ns"],
+            duplicated.select("subject_id", "prediction_time_us"),
+            on=["subject_id", "prediction_time_us"],
             how="semi",
         )
-        extremes = joined.group_by(["subject_id", "prediction_time_ns"]).agg(
+        extremes = joined.group_by(["subject_id", "prediction_time_us"]).agg(
             (pl.col("probability").max() - pl.col("probability").min()).alias("spread")
         )
         spread = {
@@ -112,7 +112,7 @@ def source_rule(raw, requested):
 
     For each requested ``(subject_id, prediction_time)`` in sorted order, walk a pointer over the raw
     rows sorted by ``(subject_id, event_time)`` and take the last one that does not exceed the key.
-    Returns a frame of ``subject_id, prediction_time_ns, row_order`` for the keys it matched;
+    Returns a frame of ``subject_id, prediction_time_us, row_order`` for the keys it matched;
     unmatched keys are absent, which is the behaviour that makes it unusable as the primary rule.
 
     Kept as a reference implementation only. Reproduced from
@@ -123,16 +123,16 @@ def source_rule(raw, requested):
     pl = _pl()
     if raw.height == 0 or requested.height == 0:
         return pl.DataFrame(
-            schema={"subject_id": pl.Int64, "prediction_time_ns": pl.Int64, "row_order": pl.Int64}
+            schema={"subject_id": pl.Int64, "prediction_time_us": pl.Int64, "row_order": pl.Int64}
         )
     raw_sids = raw["subject_id"].to_numpy()
-    raw_times = raw["event_time_ns"].to_numpy()
+    raw_times = raw["event_time_us"].to_numpy()
     raw_rows = raw["row_order"].to_numpy()
     order = np.lexsort((raw_times, raw_sids))
 
-    requested = requested.sort(["subject_id", "prediction_time_ns"])
+    requested = requested.sort(["subject_id", "prediction_time_us"])
     test_sids = requested["subject_id"].to_numpy()
-    test_times = requested["prediction_time_ns"].to_numpy()
+    test_times = requested["prediction_time_us"].to_numpy()
 
     feature_index = 0
     matched_keys: list[int] = []
@@ -158,7 +158,7 @@ def source_rule(raw, requested):
     return pl.DataFrame(
         {
             "subject_id": requested["subject_id"].gather(matched_keys),
-            "prediction_time_ns": requested["prediction_time_ns"].gather(matched_keys),
+            "prediction_time_us": requested["prediction_time_us"].gather(matched_keys),
             "row_order": pl.Series(matched_rows, dtype=pl.Int64),
         }
     )
@@ -172,10 +172,10 @@ def compare_with_source_rule(raw, requested, selected) -> dict[str, Any]:
     """
     pl = _pl()
     reference = source_rule(raw, requested)
-    ours = selected.select("subject_id", "prediction_time_ns", "row_order")
+    ours = selected.select("subject_id", "prediction_time_us", "row_order")
     joined = ours.join(
         reference.rename({"row_order": "source_row_order"}),
-        on=["subject_id", "prediction_time_ns"],
+        on=["subject_id", "prediction_time_us"],
         how="left",
     )
     both = joined.filter(pl.col("source_row_order").is_not_null())

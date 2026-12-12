@@ -65,12 +65,12 @@ def _c_grid(n_cs: int):
     return np.logspace(-4, 4, n_cs)
 
 
-def _keys_ns(labels):
+def _keys_us(labels):
     """The label index, keyed the way ``infer`` keyed its representations."""
     import polars as pl
 
     return labels.with_columns(
-        pl.col("prediction_time").cast(pl.Datetime("ns")).cast(pl.Int64).alias("prediction_time_ns")
+        pl.col("prediction_time").cast(pl.Datetime("us")).cast(pl.Int64).alias("prediction_time_us")
     )
 
 
@@ -472,12 +472,12 @@ def _gather(inference_dir: Path, labels, *, policy: str, stage: str, unreachable
     probe fitted on shuffled labels with matching lengths, publishing a complete, plausible AUROC.
     """
     index, features, metadata = emb.read_embeddings(inference_dir)
-    keys = _keys_ns(labels)
+    keys = _keys_us(labels)
     covered, matrix, uncovered = emb.select_representations(
         index,
         features,
         keys.select(
-            "subject_id", "prediction_time_ns", "prediction_time", io.LABEL_VALUE_COLUMN
+            "subject_id", "prediction_time_us", "prediction_time", io.LABEL_VALUE_COLUMN
         ),
         fallback="asof" if policy == "asof" else "none",
     )
@@ -612,10 +612,10 @@ def run_supervised_train(
     # subjects would defeat a name check and not this one.
     fitting_keys = pl.concat(
         [
-            train_keys.select("subject_id", "prediction_time_ns").with_columns(
+            train_keys.select("subject_id", "prediction_time_us").with_columns(
                 pl.lit("fit").alias("role")
             ),
-            validation_keys.select("subject_id", "prediction_time_ns").with_columns(
+            validation_keys.select("subject_id", "prediction_time_us").with_columns(
                 pl.lit("selection" if settings.regularisation_selection == "validation_split" else "report")
                 .alias("role")
             ),
@@ -829,7 +829,7 @@ def assert_no_fitting_keys(model_dir: Path, requested) -> dict[str, Any]:
             "the rows it is about to score. Re-run supervised_train."
         )
     fitting = pl.read_parquet(payload)
-    overlap = requested.join(fitting, on=["subject_id", "prediction_time_ns"], how="inner")
+    overlap = requested.join(fitting, on=["subject_id", "prediction_time_us"], how="inner")
     if overlap.height:
         roles = sorted(set(overlap["role"].to_list()))
         raise RuntimeError(
@@ -896,8 +896,8 @@ def run_predict(
         inference_identity(inference_metadata, int(features.shape[1])),
     )
 
-    keys = _keys_ns(requested_labels.select("subject_id", "prediction_time"))
-    leakage = assert_no_fitting_keys(model_dir, keys.select("subject_id", "prediction_time_ns"))
+    keys = _keys_us(requested_labels.select("subject_id", "prediction_time"))
+    leakage = assert_no_fitting_keys(model_dir, keys.select("subject_id", "prediction_time_us"))
 
     # `asof` here is the rule `supervised_train` offers under the same name: a key no position was
     # matched to exactly is scored from the latest position of its subject at or before its
@@ -908,12 +908,12 @@ def run_predict(
     covered_keys, matrix, uncovered = emb.select_representations(
         index,
         features,
-        keys.select("subject_id", "prediction_time_ns", "prediction_time"),
+        keys.select("subject_id", "prediction_time_us", "prediction_time"),
         fallback="asof" if asof else "none",
     )
     exact = keys.join(
-        index.select("subject_id", "prediction_time_ns").unique(),
-        on=["subject_id", "prediction_time_ns"],
+        index.select("subject_id", "prediction_time_us").unique(),
+        on=["subject_id", "prediction_time_us"],
         how="semi",
     ).height
     probabilities = apply_probe(matrix, coefficients, intercept)
@@ -931,8 +931,8 @@ def run_predict(
     # requested keys only. Two identically-named fields describing different cohorts is exactly the
     # comparison error this project keeps meeting.
     cohort = index.join(
-        keys.select("subject_id", "prediction_time_ns"),
-        on=["subject_id", "prediction_time_ns"],
+        keys.select("subject_id", "prediction_time_us"),
+        on=["subject_id", "prediction_time_us"],
         how="semi",
     )
     cohort_rows = cohort["row_order"].to_numpy().astype("int64")
@@ -942,7 +942,7 @@ def run_predict(
     selected = dedup_module.select_best(raw)
     duplicates = dedup_module.duplicate_report(raw)
     agreement = dedup_module.compare_with_source_rule(
-        raw, keys.select("subject_id", "prediction_time_ns"), selected
+        raw, keys.select("subject_id", "prediction_time_us"), selected
     )
 
     summary = {

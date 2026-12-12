@@ -30,8 +30,8 @@ def _at(hours: int) -> datetime:
     return EPOCH + timedelta(hours=hours)
 
 
-def _ns(hours: int) -> int:
-    return int((_at(hours) - datetime(1970, 1, 1)).total_seconds()) * 10**9
+def _us(hours: int) -> int:
+    return int((_at(hours) - datetime(1970, 1, 1)).total_seconds()) * 10**6
 
 
 def _store(tmp_path, subjects, *, seed=0):
@@ -45,8 +45,8 @@ def _store(tmp_path, subjects, *, seed=0):
         {
             "features": features,
             "subject_ids": list(subjects),
-            "prediction_times": [_ns(2)] * len(subjects),
-            "event_times": [_ns(1)] * len(subjects),
+            "prediction_times": [_us(2)] * len(subjects),
+            "event_times": [_us(1)] * len(subjects),
             "context_positions": [5] * len(subjects),
         },
         {"rows": len(subjects), "position_rule": "test"},
@@ -166,8 +166,8 @@ def test_finetune_asof_borrows_the_probability_of_the_latest_earlier_position():
     raw = pl.DataFrame(
         {
             "subject_id": [1, 1, 2],
-            "prediction_time_ns": [_ns(2), _ns(6), _ns(4)],
-            "event_time_ns": [_ns(1), _ns(5), _ns(4)],
+            "prediction_time_us": [_us(2), _us(6), _us(4)],
+            "event_time_us": [_us(1), _us(5), _us(4)],
             "probability": [0.1, 0.7, 0.3],
             "context_positions": [3, 6, 2],
         }
@@ -175,7 +175,7 @@ def test_finetune_asof_borrows_the_probability_of_the_latest_earlier_position():
     uncovered = pl.DataFrame(
         {"subject_id": [1, 1, 2], "prediction_time": [_at(3), _at(7), _at(3)]},
         schema={"subject_id": pl.Int64, "prediction_time": pl.Datetime("us")},
-    ).with_columns(pl.col("prediction_time").cast(pl.Datetime("ns")).cast(pl.Int64).alias("prediction_time_ns"))
+    ).with_columns(pl.col("prediction_time").cast(pl.Datetime("us")).cast(pl.Int64).alias("prediction_time_us"))
     covered = uncovered.head(0).with_columns(pl.lit(0.0).alias("probability"))
 
     covered, still = finetune._asof_rescue(raw, covered, uncovered)

@@ -20,7 +20,7 @@ import pytest
 
 from motor import _dedup as dedup
 
-DAY = 86_400_000_000_000  # nanoseconds
+DAY = 86_400_000_000  # microseconds
 
 
 def _raw(rows):
@@ -28,8 +28,8 @@ def _raw(rows):
     frame = pl.DataFrame(
         {
             "subject_id": pl.Series([row[0] for row in rows], dtype=pl.Int64),
-            "prediction_time_ns": pl.Series([row[1] * DAY for row in rows], dtype=pl.Int64),
-            "event_time_ns": pl.Series([row[2] * DAY for row in rows], dtype=pl.Int64),
+            "prediction_time_us": pl.Series([row[1] * DAY for row in rows], dtype=pl.Int64),
+            "event_time_us": pl.Series([row[2] * DAY for row in rows], dtype=pl.Int64),
             "probability": pl.Series([row[3] for row in rows], dtype=pl.Float64),
             "context_positions": pl.Series([row[4] for row in rows], dtype=pl.Int64),
         }
@@ -41,7 +41,7 @@ def _requested(keys):
     return pl.DataFrame(
         {
             "subject_id": pl.Series([key[0] for key in keys], dtype=pl.Int64),
-            "prediction_time_ns": pl.Series([key[1] * DAY for key in keys], dtype=pl.Int64),
+            "prediction_time_us": pl.Series([key[1] * DAY for key in keys], dtype=pl.Int64),
         }
     )
 
@@ -50,7 +50,7 @@ def test_one_row_per_key():
     raw = _raw([(1, 10, 9, 0.2, 50), (1, 10, 9, 0.8, 900), (1, 20, 19, 0.4, 100)])
     selected = dedup.select_best(raw)
     assert selected.height == 2
-    assert selected.select("subject_id", "prediction_time_ns").unique().height == 2
+    assert selected.select("subject_id", "prediction_time_us").unique().height == 2
 
 
 def test_the_copy_with_the_most_history_wins():

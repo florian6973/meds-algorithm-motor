@@ -42,7 +42,7 @@ import motor._ora.models.config
 import motor._ora.models.tasks.motor
 import motor._ora.ontology
 
-from ._data import EPOCH, epoch_nanoseconds as _epoch_nanoseconds  # noqa: F401
+from ._data import EPOCH, epoch_microseconds as _epoch_microseconds  # noqa: F401
 
 class LabeledSubjectTaskWithLabels(motor._ora.models.tasks.motor.LabeledSubjectTask):
     """``LabeledSubjectTask`` that also returns the labels, so a head can be trained on them.
@@ -147,9 +147,9 @@ class LabeledSubjectTaskWithLabels(motor._ora.models.tasks.motor.LabeledSubjectT
         self.per_subject_labels.append(int(bool(label_value)))
         self.per_subject_subject_ids.append(int(matched_label["subject_id"]))
         self.per_subject_prediction_timestamps.append(
-            _epoch_nanoseconds(matched_label["prediction_time"])
+            _epoch_microseconds(matched_label["prediction_time"])
         )
-        self.per_subject_event_timestamps.append(_epoch_nanoseconds(current_date))
+        self.per_subject_event_timestamps.append(_epoch_microseconds(current_date))
         return 1
 
     def get_batch_data(self) -> Mapping[str, np.ndarray]:

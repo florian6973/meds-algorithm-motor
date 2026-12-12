@@ -364,19 +364,24 @@ class FreeSpaceSampler:
         }
 
 
-#: The Unix epoch, for label times. polars' ``Datetime("ns")`` casts to nanoseconds since it, and
+#: The Unix epoch, for label times. polars' ``Datetime("us")`` casts to microseconds since it, and
 #: the finetune's task has to produce the same integer for the same instant or predictions cannot be
 #: keyed back to the labels they were made for.
 EPOCH = datetime.datetime(1970, 1, 1)
 
 
-def epoch_nanoseconds(when: datetime.datetime) -> int:
-    """Exact nanoseconds since the epoch, computed in integers.
+def epoch_microseconds(when: datetime.datetime) -> int:
+    """Exact microseconds since the epoch, computed in integers.
+
+    **Microseconds, not nanoseconds.** An int64 of nanoseconds since 1970 ends in April 2262, and
+    date-shifted datasets go past it (MC-MED's prediction times reach the 2300s), where packing the
+    batch into ``np.int64`` raised ``OverflowError``. Microseconds reach about 294,000 years either
+    side, and are the resolution of a Python ``datetime`` and of MEDS times, so nothing is lost.
 
     **A correction to the source.** ``finetune_script/task_local.py`` writes
     ``int((pt - epoch).total_seconds() * 1_000_000_000)``. ``total_seconds()`` is a float, and a
-    2020s instant in nanoseconds is around 1.7e18 -- past float64's 2^53 of integer precision, where
-    representable values are 256 ns apart. Measured over 200,000 random microsecond-resolution
+    2020s instant in nanoseconds (the source's unit) is around 1.7e18 -- past float64's 2^53 of
+    integer precision, where representable values are 256 ns apart. Measured over 200,000 random microsecond-resolution
     timestamps in a five-year window: **193,590 of 200,000 come out wrong, by up to 240 ns.**
 
     The source tolerates that because it re-matches predictions to the cohort with an as-of join on
@@ -389,7 +394,7 @@ def epoch_nanoseconds(when: datetime.datetime) -> int:
     is exactly the kind of thing that carries a 240 ns error for a month.
     """
     delta = when - EPOCH
-    return (delta.days * 86_400 + delta.seconds) * 1_000_000_000 + delta.microseconds * 1_000
+    return (delta.days * 86_400 + delta.seconds) * 1_000_000 + delta.microseconds
 
 
 def directory_digest(directory: Path | str, names: Iterable[str]) -> str:
