@@ -53,8 +53,8 @@ METADATA_FILE = "embeddings.json"
 #: destroy the only evidence it happened.
 INDEX_COLUMNS = (
     "subject_id",
-    "prediction_time_ns",
-    "event_time_ns",
+    "prediction_time_us",
+    "event_time_us",
     "context_positions",
     "row_order",
 )
@@ -391,8 +391,8 @@ def write_embeddings(destination: Path, extracted: dict[str, Any], metadata: dic
     index = pl.DataFrame(
         {
             "subject_id": pl.Series(extracted["subject_ids"], dtype=pl.Int64),
-            "prediction_time_ns": pl.Series(extracted["prediction_times"], dtype=pl.Int64),
-            "event_time_ns": pl.Series(extracted["event_times"], dtype=pl.Int64),
+            "prediction_time_us": pl.Series(extracted["prediction_times"], dtype=pl.Int64),
+            "event_time_us": pl.Series(extracted["event_times"], dtype=pl.Int64),
             "context_positions": pl.Series(extracted["context_positions"], dtype=pl.Int64),
         }
     ).with_row_index("row_order").with_columns(pl.col("row_order").cast(pl.Int64))
@@ -468,10 +468,10 @@ def asof_fallback(index, uncovered):
     # tie-break the primary rule uses, so a rescued label is scored from the window a matched label
     # would have been scored from.
     candidates = (
-        index.sort(["subject_id", "event_time_ns", "context_positions", "row_order"])
-        .group_by(["subject_id", "event_time_ns"], maintain_order=True)
+        index.sort(["subject_id", "event_time_us", "context_positions", "row_order"])
+        .group_by(["subject_id", "event_time_us"], maintain_order=True)
         .last()
-        .sort(["subject_id", "event_time_ns"])
+        .sort(["subject_id", "event_time_us"])
     )
     import inspect
 
@@ -481,10 +481,10 @@ def asof_fallback(index, uncovered):
         # sorted immediately above, so the check is declined explicitly rather than left as a
         # warning nobody reads -- and the assertion below is what actually guards it.
         options["check_sortedness"] = False
-    rescued = uncovered.sort(["subject_id", "prediction_time_ns"]).join_asof(
-        candidates.select("subject_id", "event_time_ns", "row_order", "context_positions"),
-        left_on="prediction_time_ns",
-        right_on="event_time_ns",
+    rescued = uncovered.sort(["subject_id", "prediction_time_us"]).join_asof(
+        candidates.select("subject_id", "event_time_us", "row_order", "context_positions"),
+        left_on="prediction_time_us",
+        right_on="event_time_us",
         by="subject_id",
         strategy="backward",
         **options,
@@ -496,21 +496,21 @@ def asof_fallback(index, uncovered):
     # it is the one whose failure would be leakage rather than an error.
     matched = rescued.filter(pl.col("row_order").is_not_null())
     if matched.height:
-        late = matched.filter(pl.col("event_time_ns") > pl.col("prediction_time_ns"))
+        late = matched.filter(pl.col("event_time_us") > pl.col("prediction_time_us"))
         if late.height:
             raise RuntimeError(
                 f"the as-of fallback matched {late.height} label(s) to a representation computed "
                 "AFTER their own prediction time, which is leakage. join_asof returns the wrong row "
                 "rather than raising when its inputs are not sorted within `by` groups.\n"
-                f"First: {late.head(3).select('subject_id', 'prediction_time_ns', 'event_time_ns').to_dicts()}"
+                f"First: {late.head(3).select('subject_id', 'prediction_time_us', 'event_time_us').to_dicts()}"
             )
-    return rescued.drop("event_time_ns")
+    return rescued.drop("event_time_us")
 
 
 def select_representations(index, features, keys, *, fallback: str = "none"):
     """One representation per requested key, or the key is reported uncovered.
 
-    ``keys`` is a frame with ``subject_id`` and ``prediction_time_ns``. Deduplication is
+    ``keys`` is a frame with ``subject_id`` and ``prediction_time_us``. Deduplication is
     ``motor_lp.dedup.select_best`` -- the same rule MOTOR-FT applies to its per-position
     probabilities, applied here to per-position representations, so the two arms score the same
     window for each label.
@@ -524,8 +524,8 @@ def select_representations(index, features, keys, *, fallback: str = "none"):
 
     selected = dedup_module.select_best(index)
     joined = keys.join(
-        selected.select("subject_id", "prediction_time_ns", "row_order", "context_positions"),
-        on=["subject_id", "prediction_time_ns"],
+        selected.select("subject_id", "prediction_time_us", "row_order", "context_positions"),
+        on=["subject_id", "prediction_time_us"],
         how="left",
     )
     covered = joined.filter(pl.col("row_order").is_not_null())
@@ -570,19 +570,19 @@ def duplicate_feature_spread(index, destination: Path) -> dict[str, Any] | None:
 
     if index.height == 0:
         return None
-    counts = index.group_by(["subject_id", "prediction_time_ns"]).len()
+    counts = index.group_by(["subject_id", "prediction_time_us"]).len()
     duplicated = counts.filter(pl.col("len") > 1)
     if duplicated.height == 0:
         return {"duplicated_keys": 0, "max_relative_distance": None, "mean_relative_distance": None}
     features = np.load(Path(destination) / EMBEDDINGS_DIR / FEATURES_FILE, mmap_mode="r")
     joined = index.join(
-        duplicated.select("subject_id", "prediction_time_ns"),
-        on=["subject_id", "prediction_time_ns"],
+        duplicated.select("subject_id", "prediction_time_us"),
+        on=["subject_id", "prediction_time_us"],
         how="semi",
-    ).sort(["subject_id", "prediction_time_ns", "row_order"])
+    ).sort(["subject_id", "prediction_time_us", "row_order"])
     relative: list[float] = []
     for (_, _), group in joined.group_by(
-        ["subject_id", "prediction_time_ns"], maintain_order=True
+        ["subject_id", "prediction_time_us"], maintain_order=True
     ):
         rows = group["row_order"].to_numpy().astype("int64")
         block = np.asarray(features[rows, :], dtype=np.float64)
@@ -695,8 +695,8 @@ def run_infer(
     import polars as pl
 
     index = pl.read_parquet(Path(destination) / EMBEDDINGS_DIR / INDEX_FILE)
-    requested_ns = labels.select("subject_id", "prediction_time").with_columns(
-        pl.col("prediction_time").cast(pl.Datetime("ns")).cast(pl.Int64).alias("prediction_time_ns")
+    requested_us = labels.select("subject_id", "prediction_time").with_columns(
+        pl.col("prediction_time").cast(pl.Datetime("us")).cast(pl.Int64).alias("prediction_time_us")
     )
     duplicates = dedup_module.duplicate_report(index)
     selected = dedup_module.select_best(index)
@@ -706,21 +706,21 @@ def run_infer(
     agreement = (
         dedup_module.compare_with_source_rule(
             index,
-            requested_ns.select("subject_id", "prediction_time_ns"),
+            requested_us.select("subject_id", "prediction_time_us"),
             selected,
         )
         if settings.check_dedup_against_source_rule
         else {"skipped": True}
     )
-    covered_keys = requested_ns.join(
-        selected.select("subject_id", "prediction_time_ns"),
-        on=["subject_id", "prediction_time_ns"],
+    covered_keys = requested_us.join(
+        selected.select("subject_id", "prediction_time_us"),
+        on=["subject_id", "prediction_time_us"],
         how="semi",
     )
     coverage = {
-        "requested_keys": int(requested_ns.height),
+        "requested_keys": int(requested_us.height),
         "represented_keys": int(covered_keys.height),
-        "uncovered_keys": int(requested_ns.height - covered_keys.height),
+        "uncovered_keys": int(requested_us.height - covered_keys.height),
         "raw_positions": int(index.height),
     }
 

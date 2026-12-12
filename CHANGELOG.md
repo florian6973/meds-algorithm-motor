@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- Label times are int64 **microseconds** since 1970, not nanoseconds. Nanoseconds end in April 2262, and
+  date-shifted datasets go past it: on MC-MED, whose prediction times reach the 2300s, every task failed in
+  `infer_embeddings` with `OverflowError: Python int too large to convert to C long` when the task packed its
+  batch into `np.int64`. `epoch_nanoseconds` becomes `epoch_microseconds`, the key columns
+  `prediction_time_ns` / `event_time_ns` become `prediction_time_us` / `event_time_us`, and the label index is
+  cast through `Datetime("us")`. Microseconds are the resolution of `datetime` and of MEDS times, so keys match
+  exactly as before. Pretraining is unaffected; a pretrained artifact from 0.1.6 can be reused.
+
 ## 0.1.6 (unreleased)
 
 - `scikit-learn>=1.4,<1.10`. scikit-learn 1.10 removed `LogisticRegressionCV`'s `penalty` parameter (the probe
