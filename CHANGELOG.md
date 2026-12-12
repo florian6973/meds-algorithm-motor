@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.7
 
 - Label times are int64 **microseconds** since 1970, not nanoseconds. Nanoseconds end in April 2262, and
   date-shifted datasets go past it: on MC-MED, whose prediction times reach the 2300s, every task failed in
