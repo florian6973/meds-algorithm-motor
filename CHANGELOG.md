@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.8
+
+- `Date` columns are cast to `Datetime("us")` in the copy handed to `meds_reader_convert`. meds_reader 0.1.13
+  aborts on them (`std::runtime_error: Unsupported type date32[day]`, exit -6), and MEDS allows them as extra
+  columns: MIMIC-IV's MEDS has one, and `preprocess_data` died 12 s in. The copy is the one already made when
+  value columns are missing, and the preprocessing summary lists the cast columns (`date_columns_cast`). A dataset
+  that needs neither change is still read in place.
+
 ## 0.1.7
 
 - Label times are int64 **microseconds** since 1970, not nanoseconds. Nanoseconds end in April 2262, and
