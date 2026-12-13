@@ -1,5 +1,19 @@
 # Changes
 
+## 0.1.9
+
+- **The periodic stack dump is off by default** (`MOTOR_STACK_DUMP_SECONDS`, was 1800). It reads the other threads'
+  frames while they run, which CPython does not make crash-safe. On MIMIC-IV, `pretrain` died with a segmentation
+  fault 1808 s into the step, the time of the first dump, half an hour into a healthy training loop (loss falling,
+  157 of 256 GB). Set the variable to opt back in.
+- **Fatal signals print every thread's Python stack to stderr** (`faulthandler.enable`), which MEDS-DEV prints for a
+  failed step, so a native crash names the Python call it happened under. `MOTOR_DIAGNOSTICS=0` turns it off.
+- **`pretrain.max_train_hours`** (default none) stops the training loop at a wall-clock limit: the Trainer evaluates
+  and saves at that step, the best checkpoint by validation loss is published, and the summary's `stopping.reason`
+  is `time_budget`. The full preset (`demo_False`) sets 40 h, so the pretraining job (after ~3 h of preprocessing on
+  MIMIC-IV) ends inside a 2-day limit with a model: MOTOR's 20-epoch budget is 960,840 steps of 8192 tokens on
+  MIMIC-IV, ~130 h at the observed ~2 steps/s. Datasets whose pretraining finished inside 40 h are unaffected.
+
 ## 0.1.8
 
 - `Date` columns are cast to `Datetime("us")` in the copy handed to `meds_reader_convert`. meds_reader 0.1.13

@@ -585,3 +585,56 @@ def test_scikit_learn_is_capped_below_the_release_that_moved_the_sources_default
 
     deps = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]["dependencies"]
     assert any(d.replace(" ", "").startswith("scikit-learn") and "<1.10" in d for d in deps)
+
+
+def test_a_run_stopped_by_its_time_budget_says_so():
+    r = _stop(steps_run=4000, step_budget=960840, epochs_run=0.08, epoch_budget=20.0,
+              time_budget_hours=40.0, time_budget_hit=True)
+    assert r["reason"] == "time_budget"
+    assert r["time_budget_hit"] is True and r["time_budget_hours"] == 40.0
+
+
+def test_early_stopping_still_wins_over_a_time_budget_hit_on_the_same_step():
+    r = _stop(steps_run=40, step_budget=100, epochs_run=4.0, patience_counter=3, patience=3, time_budget_hit=True)
+    assert r["reason"] == "early_stopping"
+
+
+def test_the_time_budget_evaluates_saves_and_stops_once_past_its_limit():
+    import transformers
+
+    now = [0.0]
+    callback = backend.time_budget_callback(2.0, clock=lambda: now[0])
+    args, state = None, transformers.TrainerState()
+    callback.on_train_begin(args, state, transformers.TrainerControl())
+    now[0] = 2 * 3600 - 1
+    control = callback.on_step_end(args, state, transformers.TrainerControl())
+    assert not (control.should_evaluate or control.should_save or control.should_training_stop)
+    assert callback.hit is False
+    now[0] = 2 * 3600
+    control = callback.on_step_end(args, state, transformers.TrainerControl())
+    assert control.should_evaluate and control.should_save and control.should_training_stop
+    assert callback.hit is True
+
+
+def test_no_time_budget_never_stops():
+    import transformers
+
+    now = [0.0]
+    callback = backend.time_budget_callback(None, clock=lambda: now[0])
+    callback.on_train_begin(None, transformers.TrainerState(), transformers.TrainerControl())
+    now[0] = 1e9
+    control = callback.on_step_end(None, transformers.TrainerState(), transformers.TrainerControl())
+    assert not control.should_training_stop and callback.hit is False
+
+
+def test_max_train_hours_must_be_positive():
+    with pytest.raises(ValueError, match="max_train_hours"):
+        cfg.PretrainSettings(max_train_hours=0).validate()
+    cfg.PretrainSettings(max_train_hours=40).validate()
+
+
+def test_the_full_preset_caps_training_at_40_hours():
+    import yaml
+
+    preset = yaml.safe_load((Path(cfg.__file__).parent / "presets" / "demo_False.yaml").read_text())
+    assert preset["pretrain"] == {"max_train_hours": 40}

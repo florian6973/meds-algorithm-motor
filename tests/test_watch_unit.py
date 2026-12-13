@@ -55,6 +55,40 @@ def test_periodic_stack_dump_shows_where_the_step_is(tmp_path):
     assert 'File "<string>"' in log  # the step's own frame, blocked in time.sleep
 
 
+def test_no_periodic_stack_dump_by_default(tmp_path):
+    """Opt-in since 0.1.9: reading running threads' frames is not crash-safe (MIMIC-IV pretrain segfaulted at 1800 s)."""
+    log = _run(tmp_path, sleep=2.5)
+    assert "no periodic stack dump" in log
+    assert "most recent call first" not in log
+
+
+CRASH = textwrap.dedent(
+    """
+    import faulthandler
+    from motor import _watch
+    def inner_step():
+        faulthandler._sigsegv()
+    _watch.enable_crash_stacks()
+    inner_step()
+    """
+)
+
+
+def test_a_native_crash_prints_the_python_stack_on_stderr():
+    result = subprocess.run([sys.executable, "-c", CRASH], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "Fatal Python error: Segmentation fault" in result.stderr
+    assert "inner_step" in result.stderr
+
+
+def test_crash_stacks_follow_the_diagnostics_switch():
+    result = subprocess.run(
+        [sys.executable, "-c", CRASH], capture_output=True, text=True, env={**os.environ, "MOTOR_DIAGNOSTICS": "0"}
+    )
+    assert result.returncode != 0
+    assert "inner_step" not in result.stderr
+
+
 def test_disabled(tmp_path):
     assert _run(tmp_path, env={"MOTOR_DIAGNOSTICS": "0"}) == ""
 

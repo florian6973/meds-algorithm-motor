@@ -83,6 +83,7 @@ def main() -> None:
                 parser.error(f"Empty or duplicate argument {key!r}")
             arguments[key] = _value(value)
         _configure_logging()
+        _watch.enable_crash_stacks()
         _watch.start(args.command)
         try:
             repository.run(args.command, arguments, profile=profile)
