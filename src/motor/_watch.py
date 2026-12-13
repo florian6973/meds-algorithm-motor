@@ -8,8 +8,16 @@ Zigong, ``preprocess_data`` ran 17 h 45 at 6.9 GB with no trace of which stage i
 log, when the runner's own stderr is one) and, if it finds one, appends to it:
 
 - ``mark(text)``: one timestamped ``[motor]`` line, for stage starts and ends;
-- every ``MOTOR_STACK_DUMP_SECONDS`` (default 1800; 0 disables), the Python stack of every thread of this process,
+- every ``MOTOR_STACK_DUMP_SECONDS`` (default 0: off), the Python stack of every thread of this process,
   through ``faulthandler``, which keeps working while the main thread is blocked.
+
+The periodic dump is opt-in since 0.1.9. It reads the other threads' frames while they run, which CPython does not
+make crash-safe: on MIMIC-IV, ``pretrain`` died with a segmentation fault 1808 s into the step, at the first
+1800 s dump, half an hour into a healthy training loop.
+
+``enable_crash_stacks()`` (always on, independent of the above) has a fatal signal (SIGSEGV, SIGABRT, SIGBUS, ...)
+print the Python stack of every thread to stderr before the process dies. MEDS-DEV prints a failed step's stderr,
+so a native crash names the Python call it happened under instead of a bare "Segmentation fault".
 
 Only stage names, timings and code locations are written, never data. ``MOTOR_DIAGNOSTIC_LOG`` names the file
 directly; ``MOTOR_DIAGNOSTICS=0`` turns everything off. Nothing is written when no such file is found (an
@@ -62,6 +70,20 @@ def _ancestor_log(max_depth: int = 12) -> str | None:
     return None
 
 
+def enable_crash_stacks() -> None:
+    """On a fatal signal, print every thread's Python stack to stderr (``faulthandler.enable``).
+
+    Nothing runs until the process is already dying, so it cannot cause a crash the way the periodic dump can.
+    ``MOTOR_DIAGNOSTICS=0`` turns it off with the rest.
+    """
+    if os.environ.get("MOTOR_DIAGNOSTICS", "1") == "0":
+        return
+    try:
+        faulthandler.enable(all_threads=True)
+    except (RuntimeError, ValueError, OSError) as error:  # no usable stderr (closed, or not a real file)
+        logger.debug("crash stacks not enabled: %s", error)
+
+
 def start(step: str) -> str | None:
     """Open the job log and arm the periodic stack dump. Returns the file used, or None."""
     global _stream, _started, _step
@@ -76,8 +98,8 @@ def start(step: str) -> str | None:
         logger.debug("diagnostic log %s not writable: %s", path, error)
         return None
     _started, _step = time.monotonic(), step
-    interval = float(os.environ.get("MOTOR_STACK_DUMP_SECONDS", "1800"))
-    mark(f"step {step} started (pid {os.getpid()}; stack dump every {interval:.0f}s)")
+    interval = float(os.environ.get("MOTOR_STACK_DUMP_SECONDS", "0"))
+    mark(f"step {step} started (pid {os.getpid()}; " + (f"stack dump every {interval:.0f}s)" if interval > 0 else "no periodic stack dump)"))
     if interval > 0:
         faulthandler.dump_traceback_later(interval, repeat=True, file=_stream)
     return path

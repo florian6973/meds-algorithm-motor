@@ -1,7 +1,12 @@
 # MEDS-DEV demo=false: the sources' defaults (see motor._sources and motor.config). Every group is
 # listed so the file documents where each step's settings live; empty groups keep their defaults.
 preprocess: {}
-pretrain: {}
+# The training loop stops at 40 h (evaluating and saving at that step; the best checkpoint is published) so the
+# pretraining job, with preprocessing before it, ends inside a 2-day limit with a model. MOTOR's defaults are 20
+# epochs, and one MIMIC-IV epoch is ~48k steps of 8192 tokens (~6.5 h at the observed ~2 steps/s). Datasets that
+# finished inside the limit before are unaffected.
+pretrain:
+  max_train_hours: 40
 finetune: {}
 # A key no position was matched to exactly (a second label between the same two events, which is most
 # labels of an hourly task) takes the latest position at or before its prediction time: the sources'

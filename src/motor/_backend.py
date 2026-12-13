@@ -340,6 +340,8 @@ def stop_reason(
     patience_counter: int,
     patience: int,
     lr_at_stop: float | None = None,
+    time_budget_hours: float | None = None,
+    time_budget_hit: bool = False,
 ) -> dict[str, Any]:
     """Why training ended, from the mechanism rather than from epoch arithmetic.
 
@@ -357,6 +359,8 @@ def stop_reason(
     fired = patience > 0 and patience_counter >= patience
     if max_steps_setting > 0 and hit_budget:
         reason = "max_steps"
+    elif time_budget_hit and not fired:
+        reason = "time_budget"
     elif fired:
         reason = "early_stopping"
     elif hit_budget:
@@ -371,6 +375,8 @@ def stop_reason(
         "epoch_budget": epoch_budget,
         "max_steps_setting": max_steps_setting,
         "early_stopping_fired": fired,
+        "time_budget_hours": time_budget_hours,
+        "time_budget_hit": time_budget_hit,
         "patience_counter": patience_counter,
         "patience": patience,
         # The LR schedule spans the EPOCH BUDGET, so any stop before it truncates the anneal. A
@@ -381,7 +387,8 @@ def stop_reason(
         "anneal_truncated": bool(fired and steps_run < step_budget),
         "note": "reason=max_steps means a step-capped run (the demo, or a profiling run) and says "
         "nothing about convergence; early_stopping means the callback's patience was exhausted; "
-        "budget_exhausted means the full epoch budget ran without converging. "
+        "budget_exhausted means the full epoch budget ran without converging; time_budget means "
+        "pretrain.max_train_hours was reached first (evaluated and saved at that step, best checkpoint published). "
         "anneal_truncated=true means the run stopped with lr_at_stop still above zero: "
         "lr_scheduler_type is linear over the whole epoch budget, so the published backbone never "
         "received the low-LR tail of its own schedule. That is the source's behaviour, inherited "
@@ -1127,6 +1134,38 @@ def run_preprocess(
     return summary
 
 
+def time_budget_callback(hours: float | None, clock=time.monotonic):
+    """``pretrain.max_train_hours`` as a ``TrainerCallback``.
+
+    At the first step at or past ``hours`` of training it asks the Trainer to evaluate and save at that step and
+    to stop; ``load_best_model_at_end`` then restores the best checkpoint by eval_loss, as after early stopping.
+    ``hit`` records whether it fired. ``hours=None`` never fires.
+    """
+    import transformers
+
+    class _TimeBudget(transformers.TrainerCallback):
+        def __init__(self) -> None:
+            self.hours, self.hit, self._start = hours, False, None
+
+        def on_train_begin(self, args, state, control, **kwargs):
+            self._start = clock()
+
+        def on_step_end(self, args, state, control, **kwargs):
+            if self.hours is None or self.hit or self._start is None:
+                return control
+            if clock() - self._start >= self.hours * 3600:
+                self.hit = True
+                _watch.mark(
+                    f"time budget of {self.hours:g} h reached at step {state.global_step}: evaluating, saving, stopping"
+                )
+                control.should_evaluate = True
+                control.should_save = True
+                control.should_training_stop = True
+            return control
+
+    return _TimeBudget()
+
+
 def run_pretrain(
     *,
     data_dir: Path,
@@ -1251,6 +1290,8 @@ def run_pretrain(
         early_stopping_patience=settings.early_stopping_patience,
         early_stopping_threshold=settings.early_stopping_threshold,
     )
+    time_budget = time_budget_callback(settings.max_train_hours)
+
     class _Progress(transformers.TrainerCallback):
         # One job-log line per evaluation (epoch, step, validation loss), so a long pretraining shows its pace.
         def on_evaluate(self, args, state, control, metrics=None, **kwargs):
@@ -1263,7 +1304,7 @@ def run_pretrain(
         train_dataset=train_batches,
         eval_dataset=val_batches,
         args=training_args,
-        callbacks=[early_stopping, _Progress()],
+        callbacks=[early_stopping, time_budget, _Progress()],
     )
     _watch.mark(f"training ({len(train_batches)} train batches)")
     if torch.cuda.is_available():
@@ -1315,6 +1356,8 @@ def run_pretrain(
             max_steps_setting=int(settings.max_steps),
             patience_counter=int(getattr(early_stopping, "early_stopping_patience_counter", 0)),
             patience=int(settings.early_stopping_patience),
+            time_budget_hours=settings.max_train_hours,
+            time_budget_hit=time_budget.hit,
         ),
         "gpu": gpu_measurements(settings.device),
         "dataloader_num_workers": settings.dataloader_num_workers,

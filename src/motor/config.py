@@ -123,6 +123,10 @@ class PretrainSettings:
     #: ``CustomEarlyStoppingCallback(early_stopping_patience=3, early_stopping_threshold=0.001)``, relative.
     early_stopping_patience: int = 3
     early_stopping_threshold: float = 0.001
+    #: Wall-clock limit on the training loop, in hours (None: none). When it is reached the Trainer evaluates and
+    #: saves at that step and stops, and the best checkpoint by validation loss is published, as at any other stop.
+    #: It exists so a run ends inside its job's time limit with a model rather than being killed without one.
+    max_train_hours: float | None = None
     #: ``auto`` lets HuggingFace pick; ``cpu`` forces ``use_cpu=True`` and disables bf16.
     device: str = "auto"
 
@@ -136,6 +140,8 @@ class PretrainSettings:
             raise ValueError("pretrain batch sizes must be 1: FEMRBatchProcessor.collate takes one batch")
         if self.learning_rate <= 0:
             raise ValueError("pretrain.learning_rate must be positive")
+        if self.max_train_hours is not None and not self.max_train_hours > 0:
+            raise ValueError("pretrain.max_train_hours must be positive (or null for no limit)")
         _check_device(self.device, allow_auto=True)
 
 
