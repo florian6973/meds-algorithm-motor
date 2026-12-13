@@ -55,11 +55,15 @@ def assert_meds_dataset(meds_dir: Path | str) -> Path:
 
 
 def with_optional_value_columns(meds_dir: Path | str, scratch: Path) -> tuple[Path, dict[str, Any]]:
-    """Return a MEDS directory whose shards all carry ``numeric_value`` and ``text_value``.
+    """Return a MEDS directory meds_reader can convert: every shard carries ``numeric_value`` and ``text_value``,
+    and no column is a ``Date``.
 
-    MEDS makes both optional; ORA reads both by attribute, and meds_reader exposes only the columns
-    present. When every shard already has them, ``meds_dir`` itself is returned and nothing is copied.
-    Otherwise the dataset is copied to ``scratch`` with all-null columns added (Float32 / String).
+    MEDS makes both value columns optional; ORA reads both by attribute, and meds_reader exposes only the
+    columns present. meds_reader 0.1.13 also aborts on ``date32`` columns (``Unsupported type date32[day]``),
+    which MEDS allows as extra columns (MIMIC-IV's MEDS has one); they are cast to ``Datetime("us")``, the
+    same instant at midnight. When no shard needs either change, ``meds_dir`` itself is returned and nothing is
+    copied. Otherwise the dataset is copied to ``scratch`` with all-null value columns added (Float32 / String)
+    and date columns cast.
     """
     import shutil
 
@@ -67,13 +71,13 @@ def with_optional_value_columns(meds_dir: Path | str, scratch: Path) -> tuple[Pa
     meds_dir = Path(meds_dir)
     wanted = {"numeric_value": pl.Float32, "text_value": pl.String}
     files = meds_data_files(meds_dir)
-    missing = {
-        str(path.relative_to(meds_dir)): sorted(set(wanted) - set(pl.read_parquet_schema(path)))
-        for path in files
-    }
+    schemas = {str(path.relative_to(meds_dir)): pl.read_parquet_schema(path) for path in files}
+    missing = {name: sorted(set(wanted) - set(schema)) for name, schema in schemas.items()}
     missing = {name: columns for name, columns in missing.items() if columns}
-    if not missing:
-        return meds_dir, {"copied": False, "added_null_columns": {}}
+    dates = {name: sorted(c for c, dtype in schema.items() if dtype == pl.Date) for name, schema in schemas.items()}
+    dates = {name: columns for name, columns in dates.items() if columns}
+    if not missing and not dates:
+        return meds_dir, {"copied": False, "added_null_columns": {}, "date_columns_cast": {}}
     if scratch.exists():
         shutil.rmtree(scratch)
     shutil.copytree(meds_dir / "metadata", scratch / "metadata")
@@ -84,8 +88,11 @@ def with_optional_value_columns(meds_dir: Path | str, scratch: Path) -> tuple[Pa
         frame = frame.with_columns(
             pl.lit(None, dtype=dtype).alias(column) for column, dtype in wanted.items() if column not in frame.columns
         )
+        frame = frame.with_columns(
+            pl.col(column).cast(pl.Datetime("us")) for column, dtype in frame.schema.items() if dtype == pl.Date
+        )
         frame.write_parquet(target)
-    return scratch, {"copied": True, "added_null_columns": missing}
+    return scratch, {"copied": True, "added_null_columns": missing, "date_columns_cast": dates}
 
 
 def meds_event_count(meds_dir: Path | str) -> int:
