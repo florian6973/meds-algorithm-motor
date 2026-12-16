@@ -171,6 +171,12 @@
    and only the best model is published, so a preempted run cannot resume.
 10. The finetune's `device` defaults to `cuda:0`, as in the source. CPU runs pass `device=auto` or `cpu` and use
     ORA's pure-PyTorch reference attention.
+11. Batch-building workers (0.1.10). `pretrain.py` hardcodes `dataloader_num_workers=40`; the port had 0 so that the
+    value would follow the node, and nothing set it, so the collate ran in the training process and the GPU waited.
+    `auto` now resolves to the allocation's CPUs minus one on a GPU run (0 on CPU), with one torch and one BLAS thread
+    per worker and the remaining CPUs for the training process; workers start with `forkserver` rather than ORA's
+    fork. This changes speed, not the computation: for a fixed seed the loss history is identical with and without
+    workers (`tests/test_dataloader_e2e.py`).
 
 ## Verification
 

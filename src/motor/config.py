@@ -110,9 +110,17 @@ class PretrainSettings:
     per_device_train_batch_size: int = 1
     per_device_eval_batch_size: int = 1
     gradient_accumulation_steps: int = 1
-    #: ``pretrain.py`` sets 40; the right value is a property of the node.
-    dataloader_num_workers: int = 0
+    #: Processes that build batches (``FEMRBatchProcessor.collate``). ``pretrain.py`` sets 40; the right value is
+    #: the allocation's, so ``auto`` (see ``motor._loader.plan_dataloader``) uses every CPU of the process's
+    #: affinity mask but one on a GPU run, and 0 on a CPU run. Workers run one torch and one BLAS thread each, and
+    #: the training process keeps the CPUs left over. Until 0.1.10 the default was 0, which left the GPU idle.
+    dataloader_num_workers: int | str = "auto"
+    #: Batches each worker prepares ahead (torch's default, 2, when None). Only used with workers.
     dataloader_prefetch_factor: int | None = None
+    #: How workers start. ``forkserver``: the training process has live threads (polars, the memory sampler, torch)
+    #: by then, and a forked child inherits their locks; see ``apply_runtime_fixes``. ``fork`` is ORA's (the Linux
+    #: default) and starts faster.
+    dataloader_start_method: str = "forkserver"
     bf16: bool = True
     eval_strategy: str = "epoch"
     save_strategy: str = "epoch"
@@ -142,6 +150,15 @@ class PretrainSettings:
             raise ValueError("pretrain.learning_rate must be positive")
         if self.max_train_hours is not None and not self.max_train_hours > 0:
             raise ValueError("pretrain.max_train_hours must be positive (or null for no limit)")
+        workers = self.dataloader_num_workers
+        if isinstance(workers, str) and workers != "auto":
+            raise ValueError("pretrain.dataloader_num_workers must be 'auto' or a nonnegative integer")
+        if isinstance(workers, int) and workers < 0:
+            raise ValueError("pretrain.dataloader_num_workers must be 'auto' or a nonnegative integer")
+        if self.dataloader_start_method not in ("fork", "spawn", "forkserver"):
+            raise ValueError("pretrain.dataloader_start_method must be 'fork', 'spawn' or 'forkserver'")
+        if self.dataloader_prefetch_factor is not None and self.dataloader_prefetch_factor < 1:
+            raise ValueError("pretrain.dataloader_prefetch_factor must be positive (or null)")
         _check_device(self.device, allow_auto=True)
 
 

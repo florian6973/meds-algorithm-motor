@@ -1,5 +1,22 @@
 # Changes
 
+## 0.1.10
+
+- **Pretraining builds batches in worker processes.** `pretrain.dataloader_num_workers` was 0, so
+  `FEMRBatchProcessor.collate` (MOTOR's dense time-to-event labels) ran in the training process between optimizer
+  steps, and on a full dataset the GPU was idle most of the time waiting for it. The new default, `auto`, uses every
+  CPU of the process's affinity mask (what a SLURM allocation sets) but one on a GPU run, and 0 on a CPU run, whose
+  training step needs those CPUs. ORA's `pretrain.py` hardcodes 40. An integer still sets the count.
+- **No oversubscription.** Each worker runs one torch and one BLAS/OpenMP thread (`threadpoolctl`), and the training
+  process keeps the CPUs left over (`max(1, cpus - workers)`) for the training loop only. Workers are persistent and
+  start with `forkserver` (`pretrain.dataloader_start_method`; `fork` is ORA's), because by then the process runs
+  threads whose locks a forked child would inherit. The resolved plan is in the pretraining summary (`dataloader`)
+  and the job log.
+- With a fixed seed the loss history is the same with and without workers: the sampler stays in the training
+  process and the collate is deterministic (`tests/test_dataloader_e2e.py`).
+- **The job log now carries the training loss**: step out of the planned total, epoch, loss, learning rate,
+  throughput and elapsed time, at most once a minute, besides the per-evaluation validation loss.
+
 ## 0.1.9
 
 - **The periodic stack dump is off by default** (`MOTOR_STACK_DUMP_SECONDS`, was 1800). It reads the other threads'
