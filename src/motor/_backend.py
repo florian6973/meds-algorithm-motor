@@ -32,6 +32,7 @@ from typing import Any
 
 from . import _sources as cfg
 from . import _data as io
+from . import _loader
 from . import _watch
 from . import _workers
 from .config import PreprocessSettings, PretrainSettings
@@ -1267,20 +1268,25 @@ def run_pretrain(
         load_best_model_at_end=True,
         metric_for_best_model="eval_loss",
         greater_is_better=False,
-        dataloader_num_workers=settings.dataloader_num_workers,
         bf16=settings.bf16,
         seed=seed,
         data_seed=seed,
         report_to=[],
     )
     device_note = apply_device(arguments, settings.device)
+    loader_plan = _loader.plan_dataloader(
+        settings.dataloader_num_workers, device_note["resolved"], start_method=settings.dataloader_start_method
+    )
+    arguments["dataloader_num_workers"] = loader_plan["workers"]
+    arguments["dataloader_persistent_workers"] = loader_plan["persistent_workers"]
+    if loader_plan["workers"] and settings.dataloader_prefetch_factor:
+        arguments["dataloader_prefetch_factor"] = settings.dataloader_prefetch_factor
+    loader_plan["prefetch_factor"] = (settings.dataloader_prefetch_factor or 2) if loader_plan["workers"] else None
 
     if settings.eval_steps is not None:
         arguments["eval_steps"] = settings.eval_steps
     if settings.save_steps is not None:
         arguments["save_steps"] = settings.save_steps
-    if settings.dataloader_num_workers and settings.dataloader_prefetch_factor:
-        arguments["dataloader_prefetch_factor"] = settings.dataloader_prefetch_factor
     training_args = transformers.TrainingArguments(**arguments)
 
     # Held rather than constructed inline: after training, its own patience counter is the direct
@@ -1293,23 +1299,53 @@ def run_pretrain(
     time_budget = time_budget_callback(settings.max_train_hours)
 
     class _Progress(transformers.TrainerCallback):
-        # One job-log line per evaluation (epoch, step, validation loss), so a long pretraining shows its pace.
+        # One job-log line per evaluation (epoch, step, validation loss), and the training loss at most once a
+        # minute (step out of the planned total, learning rate, throughput), so a long pretraining shows its pace.
+        def __init__(self, every_seconds: float = 60.0):
+            self.every_seconds, self._start, self._last = every_seconds, None, None
+
+        def on_train_begin(self, args, state, control, **kwargs):
+            self._start = time.monotonic()
+
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            logs = logs or {}
+            if "loss" not in logs or self._start is None:
+                return
+            now = time.monotonic()
+            if self._last is not None and now - self._last < self.every_seconds:
+                return
+            self._last = now
+            elapsed = now - self._start
+            rate = state.global_step / elapsed if elapsed > 0 else float("nan")
+            _watch.mark(
+                f"step {state.global_step}/{state.max_steps}, epoch {state.epoch or 0:.2f}, loss {logs['loss']:.6g}, "
+                f"learning_rate {logs.get('learning_rate', float('nan')):.3g}, {rate:.2f} steps/s, "
+                f"{elapsed / 3600:.2f} h"
+            )
+
         def on_evaluate(self, args, state, control, metrics=None, **kwargs):
             loss = (metrics or {}).get("eval_loss")
             _watch.mark(f"evaluation at epoch {state.epoch or 0:.2f}, step {state.global_step}, eval_loss {loss}")
 
     trainer = transformers.Trainer(
         model=model,
-        data_collator=processor.collate,
+        data_collator=_loader.WorkerCollate(processor.collate),
         train_dataset=train_batches,
         eval_dataset=val_batches,
         args=training_args,
         callbacks=[early_stopping, time_budget, _Progress()],
     )
+    _watch.mark(
+        f"dataloader: {loader_plan['workers']} workers (requested {loader_plan['requested']}, "
+        f"{loader_plan['cpus']} CPUs), "
+        f"started by {loader_plan['start_method']}, 1 torch and 1 BLAS thread per worker, "
+        f"training-process torch threads {loader_plan['main_torch_threads'] or 'default'}"
+    )
     _watch.mark(f"training ({len(train_batches)} train batches)")
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
-    result = trainer.train()
+    with _loader.training_processes(loader_plan):
+        result = trainer.train()
 
     model_dir = destination / MODEL_DIR
     trainer.save_model(str(model_dir))
@@ -1360,7 +1396,8 @@ def run_pretrain(
             time_budget_hit=time_budget.hit,
         ),
         "gpu": gpu_measurements(settings.device),
-        "dataloader_num_workers": settings.dataloader_num_workers,
+        "dataloader_num_workers": loader_plan["workers"],
+        "dataloader": loader_plan,
         "n_layers": settings.n_layers,
         "vocab_size": int(tokenizer.vocab_size),
         "num_tasks": len(motor_task.pretraining_task_info),
