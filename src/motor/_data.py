@@ -95,6 +95,65 @@ def with_optional_value_columns(meds_dir: Path | str, scratch: Path) -> tuple[Pa
     return scratch, {"copied": True, "added_null_columns": missing, "date_columns_cast": dates}
 
 
+MISSING_BIRTH_MODES = ("exclude", "synthesize_if_absent")
+BIRTH_CODE = "MEDS_BIRTH"
+
+
+def with_synthetic_births(meds_dir: Path | str, scratch: Path, mode: str) -> tuple[Path, dict[str, Any]]:
+    """Return a MEDS directory in which ORA can read a birth date for every subject (``preprocess.missing_birth``).
+
+    ORA raises for a subject without a ``MEDS_BIRTH`` event, so such subjects are left out of pretraining and get
+    no representation. ``exclude`` keeps that behaviour and returns ``meds_dir``. ``synthesize_if_absent`` does too
+    when the dataset has at least one birth event; when it has none (ALOTT), the dataset is copied to ``scratch``
+    with one ``MEDS_BIRTH`` row per subject, in that subject's shard, at midnight the day before its first timed
+    event. Everything MOTOR derives from age then measures time since the subject's first record. The day before,
+    not the first event itself: ORA's batch processor folds every event dated on or before the birth date into one
+    static first step, and MOTOR's task skips events dated on the birth date. Subjects with only untimed rows get
+    no birth (ORA still leaves them out). Every original row is kept unchanged; only the new rows are added.
+    """
+    import shutil
+
+    if mode not in MISSING_BIRTH_MODES:
+        raise ValueError(f"missing_birth must be one of {MISSING_BIRTH_MODES}, got {mode!r}")
+    meds_dir = Path(meds_dir)
+    if mode == "exclude":
+        return meds_dir, {"mode": mode, "dataset_has_birth": None, "synthetic_births": 0}
+    pl = _pl()
+    files = meds_data_files(meds_dir)
+    has_birth = (
+        pl.scan_parquet(files).filter(pl.col("code") == BIRTH_CODE).select(pl.len()).collect().item() > 0
+    )
+    if has_birth:
+        return meds_dir, {"mode": mode, "dataset_has_birth": True, "synthetic_births": 0}
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    shutil.copytree(meds_dir / "metadata", scratch / "metadata")
+    added = 0
+    for path in files:
+        target = scratch / path.relative_to(meds_dir)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        frame = pl.read_parquet(path)
+        births = (
+            frame.filter(pl.col("time").is_not_null())
+            .group_by("subject_id")
+            .agg(pl.col("time").min())
+            .select(
+                pl.col("subject_id"),
+                (pl.col("time").dt.truncate("1d") - pl.duration(days=1)).cast(frame.schema["time"]).alias("time"),
+                pl.lit(BIRTH_CODE, dtype=frame.schema["code"]).alias("code"),
+            )
+        )
+        births = births.with_columns(
+            pl.lit(None, dtype=dtype).alias(column)
+            for column, dtype in frame.schema.items()
+            if column not in births.columns
+        ).select(frame.columns)
+        added += births.height
+        # A stable sort on subject_id alone: each birth lands just before its subject's rows, whose order is kept.
+        pl.concat([births, frame]).sort("subject_id", maintain_order=True).write_parquet(target)
+    return scratch, {"mode": mode, "dataset_has_birth": False, "synthetic_births": added}
+
+
 def meds_event_count(meds_dir: Path | str) -> int:
     """Sum parquet footer row counts.
 

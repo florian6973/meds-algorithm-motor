@@ -1,5 +1,20 @@
 # Changes
 
+## 0.1.11
+
+- **Datasets without any birth event can be pretrained on** (`preprocess.missing_birth`). ORA reads every subject's
+  birth date and raises without one, so subjects without a `MEDS_BIRTH` event are left out of pretraining. ALOTT has
+  no birth event at all: every subject was left out and `preprocess_data` stopped with "pretrain_splits=['train']
+  selected no subjects". With `synthesize_if_absent`, set by both packaged presets, a dataset with no birth event
+  at all is copied with one `MEDS_BIRTH` per subject at midnight the day before its first timed event, and
+  everything MOTOR derives from age then measures time since the subject's first record. It is the day before, not
+  the first event itself, because ORA's batch processor folds every event dated on or before the birth date into
+  one static first step, and MOTOR's task skips events dated on the birth date. A dataset with births is used
+  unchanged, including the subjects without one (left out as before; ~0.07% of Zigong's). The input dataset is
+  never modified. The preprocessing summary records it (`meds_reader.missing_birth`: mode, whether the dataset has
+  a birth event, synthetic births added). `exclude`, the setting's default outside the presets, keeps 0.1.10's
+  behaviour.
+
 ## 0.1.10
 
 - **Pretraining builds batches in worker processes.** `pretrain.dataloader_num_workers` was 0, so

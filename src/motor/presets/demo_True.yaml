@@ -13,6 +13,8 @@ preprocess:
   tokens_per_batch: 2048
   val_fraction: 0.2
   meds_reader_convert_timeout_seconds: 900
+  # A dataset without any MEDS_BIRTH (ALOTT) gets one per subject, the day before its first event.
+  missing_birth: synthesize_if_absent
 pretrain:
   n_layers: 2
   hidden_size: 64

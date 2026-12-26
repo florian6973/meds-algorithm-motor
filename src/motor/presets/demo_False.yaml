@@ -1,6 +1,9 @@
 # MEDS-DEV demo=false: the sources' defaults (see motor._sources and motor.config). Every group is
 # listed so the file documents where each step's settings live; empty groups keep their defaults.
-preprocess: {}
+# A dataset without any MEDS_BIRTH event (ALOTT) gets one per subject at midnight the day before its first timed
+# event, so ORA can process it; age then measures time since the first record. Datasets with births are unchanged.
+preprocess:
+  missing_birth: synthesize_if_absent
 # The training loop stops at 40 h (evaluating and saving at that step; the best checkpoint is published) so the
 # pretraining job, with preprocessing before it, ends inside a 2-day limit with a model. MOTOR's defaults are 20
 # epochs, and one MIMIC-IV epoch is ~48k steps of 8192 tokens (~6.5 h at the observed ~2 steps/s). Datasets that
