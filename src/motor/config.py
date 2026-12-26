@@ -73,6 +73,11 @@ class PreprocessSettings:
     #: HuggingFace ``datasets`` cache for the batch build; unset, it lands in ``~/.cache``.
     hf_cache_dir: str | None = None
     drop_batch_cache: bool = True
+    #: Subjects without a ``MEDS_BIRTH`` event, which ORA cannot process. ``exclude``: leave them out of
+    #: pretraining (no representation). ``synthesize_if_absent``: if the dataset has no birth event at all (ALOTT),
+    #: give every subject one at midnight the day before its first timed event, so age becomes time since the first
+    #: record; a dataset with births is used unchanged. See ``_data.with_synthetic_births``.
+    missing_birth: str = "exclude"
 
     def validate(self) -> None:
         for name in ("num_threads", "vocab_size", "num_tasks", "num_bins", "final_layer_size",
@@ -87,6 +92,8 @@ class PreprocessSettings:
             raise ValueError("preprocess.pretrain_splits must name at least one split")
         if self.ontology != "flat":
             raise ValueError("preprocess.ontology: only 'flat' is implemented")
+        if self.missing_birth not in ("exclude", "synthesize_if_absent"):
+            raise ValueError("preprocess.missing_birth must be 'exclude' or 'synthesize_if_absent'")
 
 
 @dataclass(frozen=True)

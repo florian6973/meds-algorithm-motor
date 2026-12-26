@@ -889,15 +889,21 @@ def run_preprocess(
     # ORA reads event.numeric_value and event.text_value by attribute, and meds_reader exposes only
     # the columns it finds; MEDS makes both optional. Shards lacking one are converted from a copy
     # carrying an all-null column, which is what a missing optional column means.
+    # A dataset without any birth event first gets one per subject (preprocess.missing_birth), since ORA cannot
+    # process a subject without one; the value-column normalization then runs on that copy.
+    birth_scratch = destination / "_meds_input_births"
+    with_births, births = io.with_synthetic_births(meds_dir, birth_scratch, settings.missing_birth)
     scratch = destination / "_meds_input"
-    converted_from, normalization = io.with_optional_value_columns(meds_dir, scratch)
+    converted_from, normalization = io.with_optional_value_columns(with_births, scratch)
     _watch.mark("meds_reader conversion")
     conversion = convert_meds_reader(
         converted_from, reader_dir, settings.num_threads, settings.meds_reader_convert_timeout_seconds
     )
     conversion["input_normalization"] = normalization
-    if scratch.exists():
-        shutil.rmtree(scratch)
+    conversion["missing_birth"] = births
+    for directory in (scratch, birth_scratch):
+        if directory.exists():
+            shutil.rmtree(directory)
 
     code_metadata_path = reader_dir / "metadata" / "codes.parquet"
     subject_splits_path = reader_dir / "metadata" / "subject_splits.parquet"
