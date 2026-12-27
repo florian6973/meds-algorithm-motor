@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.12
+
+- **Fix: synthetic births broke meds_reader conversion on datasets with static rows.** 0.1.11 put each synthetic
+  `MEDS_BIRTH` before all of its subject's rows, including the untimed (static) ones, but meds_reader requires
+  those first, and `meds_reader_convert` aborted on ALOTT ("Should only get null times at the start of a subject").
+  The birth now goes after the subject's untimed rows and before its timed ones. New tests check the order and run
+  `meds_reader_convert` on such a dataset. Datasets with births are unaffected, as in 0.1.11.
+
 ## 0.1.11
 
 - **Datasets without any birth event can be pretrained on** (`preprocess.missing_birth`). ORA reads every subject's

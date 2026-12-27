@@ -149,8 +149,18 @@ def with_synthetic_births(meds_dir: Path | str, scratch: Path, mode: str) -> tup
             if column not in births.columns
         ).select(frame.columns)
         added += births.height
-        # A stable sort on subject_id alone: each birth lands just before its subject's rows, whose order is kept.
-        pl.concat([births, frame]).sort("subject_id", maintain_order=True).write_parquet(target)
+        # Each birth goes after its subject's untimed rows (meds_reader requires those first: "Should only get null
+        # times at the start of a subject") and before its timed rows, all of which are later. A stable sort on
+        # (subject_id, rank) keeps the original rows' order.
+        rank = "__motor_birth_rank"
+        frame = frame.with_columns(pl.when(pl.col("time").is_null()).then(0).otherwise(2).cast(pl.Int8).alias(rank))
+        births = births.with_columns(pl.lit(1, dtype=pl.Int8).alias(rank))
+        (
+            pl.concat([births, frame])
+            .sort("subject_id", rank, maintain_order=True)
+            .drop(rank)
+            .write_parquet(target)
+        )
     return scratch, {"mode": mode, "dataset_has_birth": False, "synthetic_births": added}
 
 
