@@ -104,6 +104,52 @@ def test_exclude_never_copies(tmp_path):
     assert note == {"mode": "exclude", "dataset_has_birth": None, "synthetic_births": 0}
 
 
+def test_each_birth_follows_its_subjects_untimed_rows(tmp_path):
+    """meds_reader requires a subject's untimed rows first ("Should only get null times at the start of a
+    subject"); 0.1.11 put the birth before them, and conversion aborted on ALOTT, whose subjects have static rows."""
+    meds = _meds(tmp_path / "meds", NO_BIRTHS)
+    used, _ = with_synthetic_births(meds, tmp_path / "scratch", "synthesize_if_absent")
+    rows = pl.read_parquet(used / "data" / "train/0.parquet").select("subject_id", "time", "code").rows()
+    assert rows == [
+        (1, None, "SEX//F"),
+        (1, T(2100, 3, 4), "MEDS_BIRTH"),
+        (1, T(2100, 3, 5, 14, 30), "A"),
+        (1, T(2100, 3, 5, 9, 0), "B"),
+        (2, T(2100, 12, 31), "MEDS_BIRTH"),
+        (2, T(2101, 1, 1, 0, 0), "A"),
+    ]
+
+
+def test_meds_reader_converts_the_dataset_with_synthetic_births(tmp_path):
+    """The conversion step that failed on ALOTT, run on a dataset whose subjects have static rows."""
+    import meds_reader
+
+    from motor._backend import convert_meds_reader
+
+    rows = {
+        "train/0.parquet": [
+            (1, None, "SEX//F", None, None),
+            (1, T(2100, 3, 5, 9, 0), "B", None, None),
+            (1, T(2100, 3, 5, 14, 30), "A", 1.0, None),
+            (2, None, "SEX//M", None, None),
+            (2, None, "ETHNICITY//X", None, None),
+            (2, T(2101, 1, 1, 0, 0), "A", None, None),
+        ],
+        "held_out/0.parquet": [(3, T(2102, 7, 8, 23, 59), "C", None, "x")],
+    }
+    meds = _meds(tmp_path / "meds", rows)
+    pl.DataFrame({"code": ["A", "B", "C"]}).write_parquet(meds / "metadata" / "codes.parquet")
+    (meds / "metadata" / "dataset.json").write_text('{"dataset_name": "t", "dataset_version": "0"}')
+    used, _ = with_synthetic_births(meds, tmp_path / "scratch", "synthesize_if_absent")
+    convert_meds_reader(used, tmp_path / "reader", num_threads=1, timeout_seconds=300)
+    database = meds_reader.SubjectDatabase(str(tmp_path / "reader"))
+    births = {}
+    for subject_id in database:
+        events = list(database[subject_id].events)
+        births[subject_id] = [event.time for event in events if event.code == "MEDS_BIRTH"]
+    assert births == {1: [T(2100, 3, 4)], 2: [T(2100, 12, 31)], 3: [T(2102, 7, 7)]}
+
+
 def test_a_subject_with_only_static_rows_gets_no_birth(tmp_path):
     meds = _meds(tmp_path / "meds", {"train/0.parquet": [(1, None, "SEX//F", None, None),
                                                           (2, T(2100, 1, 2), "A", None, None)]})
